@@ -20,13 +20,18 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.tvmonitoring.agent.data.model.AgentIdentity
 import com.tvmonitoring.agent.data.model.DeviceInfo
 import com.tvmonitoring.agent.ui.component.AgentSidebar
 import com.tvmonitoring.agent.ui.navigation.AgentDestination
 
+internal const val REGISTRATION_STATUS = "Not registered"
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun AgentMainScreen(info: DeviceInfo) {
+internal fun AgentMainScreen(info: DeviceInfo, identityResult: Result<AgentIdentity>?) {
+    val agentId = identityResult?.getOrNull()?.agentId
+        ?: if (identityResult == null) "Loading…" else "Unavailable"
     var destination by rememberSaveable { mutableStateOf(AgentDestination.Dashboard) }
     val dashboardFocus = remember { FocusRequester() }
     val deviceInfoFocus = remember { FocusRequester() }
@@ -67,12 +72,14 @@ internal fun AgentMainScreen(info: DeviceInfo) {
             when (destination) {
                 AgentDestination.Dashboard -> DashboardScreen(
                     info = info,
+                    agentId = agentId,
                     firstCardFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
                 )
                 AgentDestination.DeviceInfo -> DeviceInfoScreen(
                     info = info,
+                    agentId = agentId,
                     modifier = contentModifier,
                     firstRowFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,

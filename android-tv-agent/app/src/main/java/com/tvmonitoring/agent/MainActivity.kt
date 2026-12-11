@@ -13,17 +13,27 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.lifecycleScope
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
+import com.tvmonitoring.agent.data.model.AgentIdentity
 import com.tvmonitoring.agent.data.provider.DeviceInfoProvider
+import com.tvmonitoring.agent.data.repository.AgentIdentityRepository
 import com.tvmonitoring.agent.ui.screen.AgentMainScreen
 import com.tvmonitoring.agent.ui.theme.TVMonitoringAgentTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var identityResult by mutableStateOf<Result<AgentIdentity>?>(null)
+
     @OptIn(ExperimentalTvMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val provider = DeviceInfoProvider(this)
+        val identityRepository = AgentIdentityRepository.getInstance(applicationContext)
+        lifecycleScope.launch {
+            identityResult = identityRepository.load()
+        }
 
         setContent {
             var displaySize by remember { mutableStateOf(IntSize.Zero) }
@@ -38,7 +48,7 @@ class MainActivity : ComponentActivity() {
                         val info = remember(displaySize, configuration) {
                             provider.read(displaySize.width, displaySize.height)
                         }
-                        AgentMainScreen(info)
+                        AgentMainScreen(info, identityResult)
                     }
                 }
             }
