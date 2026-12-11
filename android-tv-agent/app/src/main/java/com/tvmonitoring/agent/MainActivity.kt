@@ -21,14 +21,41 @@ import com.tvmonitoring.agent.data.model.AgentIdentity
 import com.tvmonitoring.agent.data.provider.DeviceInfoProvider
 import com.tvmonitoring.agent.data.provider.AppIconProvider
 import com.tvmonitoring.agent.data.provider.PackageManagerInstalledAppProvider
+import com.tvmonitoring.agent.data.provider.UsageAccessProvider
 import com.tvmonitoring.agent.data.repository.AgentIdentityRepository
 import com.tvmonitoring.agent.data.repository.InstalledAppRepository
+import com.tvmonitoring.agent.data.repository.SettingsNotice
+import com.tvmonitoring.agent.data.repository.UsageAccessRepository
+import com.tvmonitoring.agent.ui.navigation.UsageAccessSettingsNavigator
 import com.tvmonitoring.agent.ui.screen.AgentMainScreen
 import com.tvmonitoring.agent.ui.theme.TVMonitoringAgentTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var identityResult by mutableStateOf<Result<AgentIdentity>?>(null)
+    private val usageAccess by lazy { UsageAccessRepository(UsageAccessProvider(applicationContext)) }
+    private val usageSettings by lazy { UsageAccessSettingsNavigator(::startActivity) }
+
+    override fun onResume() {
+        super.onResume()
+        refreshUsageAccess()
+    }
+
+    private fun refreshUsageAccess() {
+        lifecycleScope.launch { usageAccess.refresh() }
+    }
+
+    private fun openUsageSettings() {
+        val opened = usageSettings.openUsageAccess()
+        usageAccess.reportSettingsNotice(if (opened) null else SettingsNotice.UsageSettingsUnavailable)
+    }
+
+    private fun openAndroidSettings() {
+        val opened = usageSettings.openAndroidSettings()
+        usageAccess.reportSettingsNotice(
+            if (opened) SettingsNotice.UsageSettingsUnavailable else SettingsNotice.AndroidSettingsUnavailable,
+        )
+    }
 
     @OptIn(ExperimentalTvMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +74,7 @@ class MainActivity : ComponentActivity() {
             var displaySize by remember { mutableStateOf(IntSize.Zero) }
             val configuration = LocalConfiguration.current
             val applicationsState by applications.state.collectAsState()
+            val permissionsState by usageAccess.state.collectAsState()
 
             TVMonitoringAgentTheme {
                 Surface(
@@ -57,7 +85,10 @@ class MainActivity : ComponentActivity() {
                         val info = remember(displaySize, configuration) {
                             provider.read(displaySize.width, displaySize.height)
                         }
-                        AgentMainScreen(info, identityResult, applicationsState, appIcons, refreshApplications)
+                        AgentMainScreen(
+                            info, identityResult, applicationsState, appIcons, refreshApplications,
+                            permissionsState, ::openUsageSettings, ::refreshUsageAccess, ::openAndroidSettings,
+                        )
                     }
                 }
             }

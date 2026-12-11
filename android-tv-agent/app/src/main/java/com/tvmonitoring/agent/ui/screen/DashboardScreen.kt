@@ -28,6 +28,7 @@ internal fun DashboardScreen(
     info: DeviceInfo,
     agentId: String,
     applicationsState: ApplicationsUiState,
+    usageAccessLabel: String,
     firstCardFocus: FocusRequester,
     sidebarFocus: FocusRequester,
     modifier: Modifier = Modifier,
@@ -92,6 +93,11 @@ internal fun DashboardScreen(
         DashboardInfoCard(
             title = "Applications",
             values = counts,
+            modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
+        )
+        DashboardInfoCard(
+            title = "Usage Access",
+            values = listOf(null to usageAccessLabel),
             modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
         )
     }
