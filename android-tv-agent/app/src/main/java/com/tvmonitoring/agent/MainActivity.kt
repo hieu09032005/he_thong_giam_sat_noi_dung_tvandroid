@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
 import com.tvmonitoring.agent.data.provider.DeviceInfoProvider
-import com.tvmonitoring.agent.ui.screen.DeviceInfoScreen
+import com.tvmonitoring.agent.ui.screen.AgentMainScreen
 import com.tvmonitoring.agent.ui.theme.TVMonitoringAgentTheme
 
 class MainActivity : ComponentActivity() {
@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
                         val info = remember(displaySize, configuration) {
                             provider.read(displaySize.width, displaySize.height)
                         }
-                        DeviceInfoScreen(info)
+                        AgentMainScreen(info)
                     }
                 }
             }

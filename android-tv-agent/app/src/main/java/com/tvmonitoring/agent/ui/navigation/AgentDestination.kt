@@ -1,0 +1,6 @@
+package com.tvmonitoring.agent.ui.navigation
+
+enum class AgentDestination(val label: String) {
+    Dashboard("Dashboard"),
+    DeviceInfo("Device Info"),
+}
