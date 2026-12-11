@@ -24,6 +24,7 @@ import com.tvmonitoring.agent.data.model.AgentIdentity
 import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
 import com.tvmonitoring.agent.data.provider.AppIconProvider
+import com.tvmonitoring.agent.data.repository.PermissionsUiState
 import com.tvmonitoring.agent.ui.component.AgentSidebar
 import com.tvmonitoring.agent.ui.navigation.AgentDestination
 
@@ -37,6 +38,10 @@ internal fun AgentMainScreen(
     applicationsState: ApplicationsUiState,
     appIcons: AppIconProvider,
     refreshApplications: () -> Unit,
+    permissionsState: PermissionsUiState,
+    openUsageSettings: () -> Unit,
+    refreshUsageAccess: () -> Unit,
+    openAndroidSettings: () -> Unit,
 ) {
     val agentId = identityResult?.getOrNull()?.agentId
         ?: if (identityResult == null) "Loading…" else "Unavailable"
@@ -77,6 +82,7 @@ internal fun AgentMainScreen(
                     info = info,
                     agentId = agentId,
                     applicationsState = applicationsState,
+                    usageAccessLabel = permissionsState.statusLabel,
                     firstCardFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
@@ -92,6 +98,15 @@ internal fun AgentMainScreen(
                     state = applicationsState,
                     icons = appIcons,
                     onRefresh = refreshApplications,
+                    contentFocus = contentFocus,
+                    sidebarFocus = selectedSidebarFocus,
+                    modifier = contentModifier,
+                )
+                AgentDestination.Permissions -> PermissionsScreen(
+                    state = permissionsState,
+                    openUsageSettings = openUsageSettings,
+                    refresh = refreshUsageAccess,
+                    openAndroidSettings = openAndroidSettings,
                     contentFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
