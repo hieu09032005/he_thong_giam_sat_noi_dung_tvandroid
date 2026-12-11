@@ -17,6 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -24,11 +27,16 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.DeviceInfo
-import java.text.NumberFormat
+import com.tvmonitoring.agent.ui.component.formatBytes
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun DeviceInfoScreen(info: DeviceInfo, modifier: Modifier = Modifier) {
+fun DeviceInfoScreen(
+    info: DeviceInfo,
+    modifier: Modifier = Modifier,
+    firstRowFocus: FocusRequester = FocusRequester.Default,
+    sidebarFocus: FocusRequester = FocusRequester.Default,
+) {
     val rows = listOf(
         ("Manufacturer" to info.manufacturer) to ("CPU architecture" to info.supportedAbis.joinToString()),
         ("Brand" to info.brand) to ("Available processors" to info.availableProcessors.toString()),
@@ -43,19 +51,24 @@ fun DeviceInfoScreen(info: DeviceInfo, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 48.dp, vertical = 24.dp),
+            .verticalScroll(rememberScrollState()),
     ) {
         Text(
             text = "Device Information",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(start = 12.dp, bottom = 12.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(bottom = 12.dp),
         )
-        rows.forEach { (left, right) ->
+        rows.forEachIndexed { index, (leftField, rightField) ->
             var focused by remember { mutableStateOf(false) }
+            val rowModifier = if (index == 0 && firstRowFocus != FocusRequester.Default) {
+                Modifier.focusRequester(firstRowFocus)
+            } else {
+                Modifier
+            }
             Row(
-                modifier = Modifier
+                modifier = rowModifier
                     .fillMaxWidth()
+                    .focusProperties { left = sidebarFocus }
                     .onFocusChanged { focused = it.isFocused }
                     .focusable()
                     .background(
@@ -66,13 +79,12 @@ fun DeviceInfoScreen(info: DeviceInfo, modifier: Modifier = Modifier) {
                     .padding(horizontal = 12.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                InfoField(left.first, left.second, Modifier.weight(1f))
-                InfoField(right.first, right.second, Modifier.weight(1f))
+                InfoField(leftField.first, leftField.second, Modifier.weight(1f))
+                InfoField(rightField.first, rightField.second, Modifier.weight(1f))
             }
         }
     }
 }
-
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun InfoField(label: String, value: String, modifier: Modifier = Modifier) {
@@ -87,11 +99,4 @@ private fun InfoField(label: String, value: String, modifier: Modifier = Modifie
             style = MaterialTheme.typography.bodyLarge,
         )
     }
-}
-
-private fun formatBytes(bytes: Long?): String {
-    if (bytes == null) return "Unavailable"
-
-    val formatter = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }
-    return "${formatter.format(bytes / (1024.0 * 1024 * 1024))} GiB"
 }

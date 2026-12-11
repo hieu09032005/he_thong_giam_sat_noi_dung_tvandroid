@@ -1,0 +1,71 @@
+package com.tvmonitoring.agent.ui.screen
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.tvmonitoring.agent.data.model.DeviceInfo
+import com.tvmonitoring.agent.ui.component.DashboardInfoCard
+import com.tvmonitoring.agent.ui.component.formatBytes
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun DashboardScreen(
+    info: DeviceInfo,
+    firstCardFocus: FocusRequester,
+    sidebarFocus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val cards = remember(info) {
+        listOf(
+            "Agent UI Status" to listOf(null to "Dashboard displayed"),
+            "Android version" to listOf(null to info.androidVersion, "SDK" to info.sdkVersion.toString()),
+            "Device model" to listOf(null to info.model),
+            "Available processors" to listOf(null to info.availableProcessors.toString()),
+            "RAM" to listOf(
+                "Total" to formatBytes(info.totalRamBytes),
+                "Available" to formatBytes(info.availableRamBytes),
+            ),
+            "Data partition storage" to listOf(
+                "Total" to formatBytes(info.totalDataStorageBytes),
+                "Available" to formatBytes(info.availableDataStorageBytes),
+            ),
+        ).chunked(2)
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(text = "Dashboard", style = MaterialTheme.typography.headlineSmall)
+        cards.forEachIndexed { rowIndex, row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                row.forEachIndexed { columnIndex, (title, values) ->
+                    val cardModifier = when {
+                        rowIndex == 0 && columnIndex == 0 ->
+                            Modifier.focusRequester(firstCardFocus).focusProperties { left = sidebarFocus }
+                        columnIndex == 0 -> Modifier.focusProperties { left = sidebarFocus }
+                        else -> Modifier
+                    }
+                    DashboardInfoCard(title, values, cardModifier.weight(1f))
+                }
+            }
+        }
+    }
+}
