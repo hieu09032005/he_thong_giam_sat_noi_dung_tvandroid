@@ -25,6 +25,7 @@ import com.tvmonitoring.agent.ui.component.formatBytes
 @Composable
 internal fun DashboardScreen(
     info: DeviceInfo,
+    agentId: String,
     firstCardFocus: FocusRequester,
     sidebarFocus: FocusRequester,
     modifier: Modifier = Modifier,
@@ -67,5 +68,10 @@ internal fun DashboardScreen(
                 }
             }
         }
+        DashboardInfoCard(
+            title = "Agent ID",
+            values = listOf(null to agentId, "Registration Status" to REGISTRATION_STATUS),
+            modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
+        )
     }
 }
