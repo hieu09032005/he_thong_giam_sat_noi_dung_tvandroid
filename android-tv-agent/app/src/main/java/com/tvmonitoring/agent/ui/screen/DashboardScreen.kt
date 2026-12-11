@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
 import com.tvmonitoring.agent.ui.component.DashboardInfoCard
 import com.tvmonitoring.agent.ui.component.formatBytes
@@ -26,6 +27,7 @@ import com.tvmonitoring.agent.ui.component.formatBytes
 internal fun DashboardScreen(
     info: DeviceInfo,
     agentId: String,
+    applicationsState: ApplicationsUiState,
     firstCardFocus: FocusRequester,
     sidebarFocus: FocusRequester,
     modifier: Modifier = Modifier,
@@ -71,6 +73,25 @@ internal fun DashboardScreen(
         DashboardInfoCard(
             title = "Agent ID",
             values = listOf(null to agentId, "Registration Status" to REGISTRATION_STATUS),
+            modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
+        )
+        val snapshot = applicationsState.snapshot
+        val counts = if (snapshot == null) {
+            listOf(null to if (applicationsState is ApplicationsUiState.Error) "Unavailable" else "Loading…")
+        } else {
+            listOf(
+                "Total launchable" to snapshot.total.toString(),
+                "User" to snapshot.user.toString(),
+                "System" to snapshot.system.toString(),
+            ) + when (applicationsState) {
+                is ApplicationsUiState.Refreshing -> listOf(null to "Refreshing…")
+                is ApplicationsUiState.Error -> listOf(null to "Refresh failed. Showing the previous results.")
+                else -> emptyList()
+            }
+        }
+        DashboardInfoCard(
+            title = "Applications",
+            values = counts,
             modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
         )
     }
