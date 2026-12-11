@@ -4,44 +4,44 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.tv.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.IntSize
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
+import com.tvmonitoring.agent.data.provider.DeviceInfoProvider
+import com.tvmonitoring.agent.ui.screen.DeviceInfoScreen
 import com.tvmonitoring.agent.ui.theme.TVMonitoringAgentTheme
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalTvMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val provider = DeviceInfoProvider(this)
+
         setContent {
+            var displaySize by remember { mutableStateOf(IntSize.Zero) }
+            val configuration = LocalConfiguration.current
+
             TVMonitoringAgentTheme {
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RectangleShape
+                    modifier = Modifier.fillMaxSize().onSizeChanged { displaySize = it },
+                    shape = RectangleShape,
                 ) {
-                    Greeting("Android")
+                    if (displaySize.width > 0 && displaySize.height > 0) {
+                        val info = remember(displaySize, configuration) {
+                            provider.read(displaySize.width, displaySize.height)
+                        }
+                        DeviceInfoScreen(info)
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    TVMonitoringAgentTheme {
-        Greeting("Android")
     }
 }
