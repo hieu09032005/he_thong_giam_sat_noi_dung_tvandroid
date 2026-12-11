@@ -25,8 +25,7 @@ import com.tvmonitoring.agent.ui.navigation.AgentDestination
 internal fun AgentSidebar(
     destination: AgentDestination,
     onSelect: (AgentDestination) -> Unit,
-    dashboardFocus: FocusRequester,
-    deviceInfoFocus: FocusRequester,
+    itemFocus: Map<AgentDestination, FocusRequester>,
     contentFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -40,16 +39,12 @@ internal fun AgentSidebar(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AgentDestination.entries.forEach { item ->
-            val itemFocus = when (item) {
-                AgentDestination.Dashboard -> dashboardFocus
-                AgentDestination.DeviceInfo -> deviceInfoFocus
-            }
             Surface(
                 selected = item == destination,
                 onClick = { onSelect(item) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(itemFocus)
+                    .focusRequester(itemFocus.getValue(item))
                     .focusProperties { right = contentFocus },
                 scale = SelectableSurfaceDefaults.scale(focusedScale = 1f),
                 colors = SelectableSurfaceDefaults.colors(

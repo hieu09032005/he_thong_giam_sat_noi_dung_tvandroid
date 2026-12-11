@@ -21,7 +21,9 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.AgentIdentity
+import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
+import com.tvmonitoring.agent.data.provider.AppIconProvider
 import com.tvmonitoring.agent.ui.component.AgentSidebar
 import com.tvmonitoring.agent.ui.navigation.AgentDestination
 
@@ -29,17 +31,19 @@ internal const val REGISTRATION_STATUS = "Not registered"
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun AgentMainScreen(info: DeviceInfo, identityResult: Result<AgentIdentity>?) {
+internal fun AgentMainScreen(
+    info: DeviceInfo,
+    identityResult: Result<AgentIdentity>?,
+    applicationsState: ApplicationsUiState,
+    appIcons: AppIconProvider,
+    refreshApplications: () -> Unit,
+) {
     val agentId = identityResult?.getOrNull()?.agentId
         ?: if (identityResult == null) "Loading…" else "Unavailable"
     var destination by rememberSaveable { mutableStateOf(AgentDestination.Dashboard) }
-    val dashboardFocus = remember { FocusRequester() }
-    val deviceInfoFocus = remember { FocusRequester() }
+    val sidebarFocus = remember { AgentDestination.entries.associateWith { FocusRequester() } }
     val contentFocus = remember(destination) { FocusRequester() }
-    val selectedSidebarFocus = when (destination) {
-        AgentDestination.Dashboard -> dashboardFocus
-        AgentDestination.DeviceInfo -> deviceInfoFocus
-    }
+    val selectedSidebarFocus = sidebarFocus.getValue(destination)
 
     LaunchedEffect(Unit) {
         selectedSidebarFocus.requestFocus()
@@ -62,8 +66,7 @@ internal fun AgentMainScreen(info: DeviceInfo, identityResult: Result<AgentIdent
             AgentSidebar(
                 destination = destination,
                 onSelect = { destination = it },
-                dashboardFocus = dashboardFocus,
-                deviceInfoFocus = deviceInfoFocus,
+                itemFocus = sidebarFocus,
                 contentFocus = contentFocus,
                 modifier = Modifier.width(168.dp),
             )
@@ -73,6 +76,7 @@ internal fun AgentMainScreen(info: DeviceInfo, identityResult: Result<AgentIdent
                 AgentDestination.Dashboard -> DashboardScreen(
                     info = info,
                     agentId = agentId,
+                    applicationsState = applicationsState,
                     firstCardFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
@@ -83,6 +87,14 @@ internal fun AgentMainScreen(info: DeviceInfo, identityResult: Result<AgentIdent
                     modifier = contentModifier,
                     firstRowFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
+                )
+                AgentDestination.Applications -> ApplicationsScreen(
+                    state = applicationsState,
+                    icons = appIcons,
+                    onRefresh = refreshApplications,
+                    contentFocus = contentFocus,
+                    sidebarFocus = selectedSidebarFocus,
+                    modifier = contentModifier,
                 )
             }
         }
