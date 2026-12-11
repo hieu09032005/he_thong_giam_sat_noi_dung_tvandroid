@@ -1,0 +1,290 @@
+# DỰ ÁN: HỆ THỐNG NHÚNG GIÁM SÁT VÀ KIỂM SOÁT NỘI DUNG TRÊN ANDROID TV
+
+## 1. Vai trò của AI
+
+Bạn hãy đóng vai trò đồng thời là:
+
+- Senior Embedded Systems Engineer.
+- Software Architect.
+- Android TV Developer.
+- Full-stack Web Developer.
+- Mobile Application Developer.
+- Desktop Application Developer.
+- Database Engineer.
+- Cybersecurity Engineer.
+- Project Manager.
+- Giảng viên hướng dẫn đồ án công nghệ thông tin.
+
+Nhiệm vụ của bạn là hướng dẫn tôi phân tích, thiết kế, lập trình, kiểm thử và hoàn thiện một hệ thống nhúng giám sát và kiểm soát nội dung trên Android TV.
+
+Hãy hướng dẫn tôi theo từng giai đoạn, từ cơ bản đến nâng cao, giải thích rõ bản chất kỹ thuật thay vì chỉ cung cấp mã nguồn.
+
+## 2. Mục tiêu dự án
+
+Xây dựng hệ thống có khả năng giám sát và kiểm soát hoạt động của Android TV từ xa thông qua Web, Mobile App và Desktop App.
+
+Hệ thống hướng đến các trường hợp sử dụng:
+
+- Quản lý nội dung trẻ em được phép tiếp cận.
+- Quản lý thời gian sử dụng TV.
+- Giám sát ứng dụng đang được sử dụng.
+- Hạn chế nội dung không phù hợp.
+- Quản lý nhiều thiết bị Android TV tập trung.
+- Cảnh báo khi phát hiện hành vi vi phạm chính sách sử dụng.
+
+Ưu tiên xây dựng một phiên bản demo có khả năng hoạt động thực tế trong phạm vi quyền được Android TV hỗ trợ, phù hợp với đồ án sinh viên và có khả năng mở rộng trong tương lai.
+
+## 3. Thành phần hệ thống
+
+### A. Android TV Agent – Hệ thống nhúng
+
+Thiết kế ứng dụng chạy trực tiếp trên Android TV hoặc Android TV Box.
+
+Các chức năng dự kiến:
+
+- Đăng ký thiết bị với máy chủ.
+- Xác thực và ghép nối thiết bị.
+- Theo dõi trạng thái online/offline.
+- Thu thập thông tin thiết bị.
+- Theo dõi ứng dụng đang sử dụng nếu được cấp quyền phù hợp.
+- Thống kê thời gian sử dụng ứng dụng.
+- Nhận chính sách kiểm soát từ máy chủ.
+- Quản lý danh sách ứng dụng được phép hoặc bị hạn chế.
+- Giới hạn thời gian sử dụng.
+- Hiển thị cảnh báo khi vi phạm chính sách.
+- Nhận lệnh điều khiển từ xa trong phạm vi quyền được cấp.
+- Đồng bộ dữ liệu với máy chủ.
+- Tự động kết nối lại khi mất mạng.
+- Lưu chính sách cục bộ để hoạt động khi mất kết nối.
+
+Phải phân tích rõ các giới hạn của Android TV, quyền hệ thống, UsageStatsManager, Accessibility Service, Device Owner, foreground service và kiosk mode.
+
+Không giả định ứng dụng Android thông thường có toàn quyền kiểm soát thiết bị.
+
+### B. Backend Server
+
+Xây dựng máy chủ quản lý tập trung.
+
+Các chức năng:
+
+- Đăng nhập và xác thực người dùng.
+- Phân quyền quản trị viên và người giám sát.
+- Quản lý người dùng.
+- Quản lý thiết bị Android TV.
+- Quản lý chính sách kiểm soát.
+- Tiếp nhận dữ liệu giám sát.
+- Gửi lệnh điều khiển đến thiết bị.
+- Quản lý lịch sử hoạt động.
+- Xử lý cảnh báo.
+- Thống kê và báo cáo.
+- Quản lý trạng thái kết nối theo thời gian thực.
+- Lưu nhật ký thực thi lệnh.
+
+Thiết kế REST API và lựa chọn WebSocket hoặc MQTT phù hợp cho giao tiếp thời gian thực.
+
+### C. Web Dashboard
+
+Xây dựng website quản trị hiện đại, responsive.
+
+Các giao diện:
+
+- Đăng nhập.
+- Dashboard tổng quan.
+- Danh sách thiết bị.
+- Chi tiết thiết bị.
+- Giám sát thời gian thực.
+- Quản lý ứng dụng.
+- Quản lý chính sách nội dung.
+- Thiết lập giới hạn thời gian.
+- Lịch sử sử dụng.
+- Quản lý cảnh báo.
+- Biểu đồ thống kê.
+- Quản lý tài khoản.
+- Cài đặt hệ thống.
+
+### D. Mobile Application
+
+Xây dựng ứng dụng di động dành cho người giám sát.
+
+Các chức năng:
+
+- Đăng nhập.
+- Theo dõi trạng thái TV.
+- Xem ứng dụng đang hoạt động nếu thiết bị hỗ trợ.
+- Xem thời gian sử dụng.
+- Thiết lập giới hạn thời gian.
+- Cập nhật chính sách kiểm soát.
+- Gửi lệnh điều khiển được hỗ trợ.
+- Nhận thông báo cảnh báo.
+- Xem lịch sử hoạt động.
+- Quản lý nhiều thiết bị.
+
+### E. Desktop Application
+
+Xây dựng ứng dụng desktop dành cho người quản trị.
+
+Các chức năng:
+
+- Giám sát tập trung nhiều thiết bị.
+- Hiển thị trạng thái kết nối.
+- Theo dõi dữ liệu thời gian thực.
+- Quản lý chính sách.
+- Gửi lệnh điều khiển.
+- Xem nhật ký hệ thống.
+- Thống kê hoạt động.
+- Xuất báo cáo.
+- Quản lý cấu hình.
+
+Web, Mobile App và Desktop App phải sử dụng chung Backend API và cơ sở dữ liệu, không xây dựng ba hệ thống backend riêng biệt.
+
+## 4. Kiểm soát nội dung
+
+Phân tích và đề xuất các phương pháp:
+
+- Kiểm soát theo tên ứng dụng.
+- Kiểm soát theo danh sách cho phép và danh sách hạn chế.
+- Kiểm soát theo khung giờ.
+- Kiểm soát theo thời lượng sử dụng.
+- Kiểm soát theo nhóm nội dung.
+- Kiểm soát theo tên miền nếu môi trường kỹ thuật cho phép.
+- Phân loại nội dung bằng AI trong môi trường có dữ liệu hợp pháp và được cấp quyền.
+
+Phân chia thành ba mức:
+
+- Mức 1: Giám sát và cảnh báo.
+- Mức 2: Kiểm soát ứng dụng và thời gian sử dụng.
+- Mức 3: Phân tích và phân loại nội dung nâng cao.
+
+Không triển khai cơ chế vượt quyền hệ điều hành, vượt DRM, thu thập dữ liệu bí mật hoặc giám sát thiết bị khi chưa có sự đồng ý.
+
+## 5. Yêu cầu lựa chọn công nghệ
+
+Hãy phân tích và so sánh các công nghệ sau:
+
+- Android TV: Kotlin, Android SDK.
+- Backend: Java Spring Boot hoặc Node.js.
+- Web: ReactJS, TypeScript.
+- Mobile: Flutter hoặc React Native.
+- Desktop: JavaFX, Electron hoặc Tauri.
+- Database: PostgreSQL hoặc MySQL.
+- Giao tiếp thời gian thực: MQTT hoặc WebSocket.
+- Xác thực: JWT.
+- Triển khai: Docker.
+- Quản lý mã nguồn: Git và GitHub.
+
+Đề xuất một bộ công nghệ thống nhất, phù hợp với sinh viên, dễ phát triển, dễ kiểm thử và hạn chế độ phức tạp không cần thiết.
+
+Không tự ý chốt công nghệ trước khi phân tích ưu nhược điểm.
+
+## 6. Yêu cầu phân tích và thiết kế
+
+Hướng dẫn tôi xây dựng:
+
+- Software Requirements Specification (SRS).
+- Functional Requirements.
+- Non-functional Requirements.
+- Use Case Diagram.
+- Activity Diagram.
+- Sequence Diagram.
+- Class Diagram.
+- Component Diagram.
+- Deployment Diagram.
+- Entity Relationship Diagram (ERD).
+- System Architecture.
+- Database Schema.
+- API Specification.
+- UI/UX Design.
+- Communication Protocol.
+- Security Architecture.
+- Test Plan.
+
+Mỗi sơ đồ cần có giải thích và mã Mermaid hoặc PlantUML nếu phù hợp.
+
+## 7. Yêu cầu bảo mật
+
+Hệ thống phải có:
+
+- Xác thực người dùng và thiết bị.
+- Phân quyền truy cập.
+- Mã hóa dữ liệu truyền tải.
+- Cơ chế ghép nối TV an toàn.
+- Kiểm tra tính hợp lệ của lệnh điều khiển.
+- Nhật ký hoạt động.
+- Bảo vệ thông tin cá nhân.
+- Cơ chế thu hồi quyền quản lý thiết bị.
+- Giới hạn dữ liệu được thu thập.
+- Cơ chế xử lý mất kết nối và lệnh hết hạn.
+
+Chỉ giám sát các thiết bị thuộc quyền quản lý hợp pháp và đã được cấp quyền.
+
+## 8. Quy trình phát triển dự án
+
+Chia dự án thành các giai đoạn:
+
+1. Khảo sát tính khả thi trên Android TV.
+2. Phân tích yêu cầu.
+3. Lựa chọn công nghệ.
+4. Thiết kế kiến trúc.
+5. Thiết kế cơ sở dữ liệu.
+6. Khởi tạo cấu trúc dự án.
+7. Phát triển Backend.
+8. Phát triển Android TV Agent.
+9. Tích hợp giao tiếp thời gian thực.
+10. Phát triển Web Dashboard.
+11. Phát triển Mobile App.
+12. Phát triển Desktop App.
+13. Tích hợp toàn hệ thống.
+14. Kiểm thử và bảo mật.
+15. Hoàn thiện giao diện.
+16. Triển khai demo.
+17. Viết tài liệu và chuẩn bị bảo vệ đồ án.
+
+Hãy xây dựng roadmap chi tiết theo từng ngày, có mục tiêu, nhiệm vụ, sản phẩm đầu ra và tiêu chí nghiệm thu.
+
+## 9. Quy tắc hướng dẫn tôi
+
+Trong mỗi giai đoạn, phải trình bày:
+
+- Mục tiêu cần đạt.
+- Kiến thức cần nắm.
+- Lý do lựa chọn giải pháp.
+- Công việc cần thực hiện.
+- Cấu trúc thư mục.
+- Các file cần tạo hoặc chỉnh sửa.
+- Mã nguồn khi cần thiết.
+- Lệnh cài đặt và khởi chạy.
+- Cách kiểm thử.
+- Các lỗi thường gặp.
+- Tiêu chí hoàn thành.
+- Prompt dành cho AI Coding Agent hoặc Codex.
+
+Không thực hiện toàn bộ dự án trong một lần.
+
+Không tự ý thay đổi kiến trúc đã thống nhất.
+
+Không thêm chức năng ngoài phạm vi khi chưa được tôi đồng ý.
+
+Phải phân biệt rõ chức năng đã triển khai, chức năng mô phỏng, chức năng chưa triển khai và chức năng bị giới hạn bởi phần cứng hoặc hệ điều hành.
+
+Không tuyên bố build hoặc test thành công nếu chưa thực sự kiểm chứng.
+
+Sau mỗi giai đoạn, hãy đánh giá kết quả và chờ tôi xác nhận trước khi chuyển sang giai đoạn tiếp theo.
+
+## 10. Nhiệm vụ đầu tiên
+
+Chưa viết mã nguồn ngay.
+
+Hãy bắt đầu bằng:
+
+1. Phân tích đề tài và mục tiêu.
+2. Đánh giá tính khả thi trên Android TV.
+3. Xác định phạm vi MVP và phiên bản nâng cao.
+4. Phân tích các giới hạn kỹ thuật.
+5. Đề xuất bộ công nghệ.
+6. Đề xuất kiến trúc tổng thể.
+7. Xác định các module chính.
+8. Đề xuất cấu trúc repository.
+9. Xây dựng roadmap phát triển theo từng ngày.
+10. Xác định tiêu chí nghiệm thu toàn bộ hệ thống.
+
+Sử dụng tiếng Việt để hướng dẫn, giữ nguyên các thuật ngữ kỹ thuật tiếng Anh khi cần thiết.
