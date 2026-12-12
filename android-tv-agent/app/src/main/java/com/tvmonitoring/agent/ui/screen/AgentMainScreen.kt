@@ -23,6 +23,8 @@ import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.AgentIdentity
 import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
+import com.tvmonitoring.agent.data.model.InstalledAppInfo
+import com.tvmonitoring.agent.data.model.MonitoringUiState
 import com.tvmonitoring.agent.data.provider.AppIconProvider
 import com.tvmonitoring.agent.data.repository.PermissionsUiState
 import com.tvmonitoring.agent.ui.component.AgentSidebar
@@ -42,6 +44,8 @@ internal fun AgentMainScreen(
     openUsageSettings: () -> Unit,
     refreshUsageAccess: () -> Unit,
     openAndroidSettings: () -> Unit,
+    monitoringState: MonitoringUiState,
+    toggleMonitoring: () -> Unit,
 ) {
     val agentId = identityResult?.getOrNull()?.agentId
         ?: if (identityResult == null) "Loading…" else "Unavailable"
@@ -49,6 +53,10 @@ internal fun AgentMainScreen(
     val sidebarFocus = remember { AgentDestination.entries.associateWith { FocusRequester() } }
     val contentFocus = remember(destination) { FocusRequester() }
     val selectedSidebarFocus = sidebarFocus.getValue(destination)
+    val inventory = remember(applicationsState.snapshot) {
+        applicationsState.snapshot?.apps.orEmpty().associateBy { it.packageName }
+    }
+    val monitoring = monitoringState.withAppMetadata(inventory)
 
     LaunchedEffect(Unit) {
         selectedSidebarFocus.requestFocus()
@@ -83,6 +91,7 @@ internal fun AgentMainScreen(
                     agentId = agentId,
                     applicationsState = applicationsState,
                     usageAccessLabel = permissionsState.statusLabel,
+                    monitoring = monitoring,
                     firstCardFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
@@ -111,7 +120,26 @@ internal fun AgentMainScreen(
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
                 )
+                AgentDestination.Monitoring -> MonitoringScreen(
+                    state = monitoring,
+                    permissions = permissionsState,
+                    inventory = inventory,
+                    icons = appIcons,
+                    toggle = toggleMonitoring,
+                    openPermissions = {
+                        sidebarFocus.getValue(AgentDestination.Permissions).requestFocus()
+                        destination = AgentDestination.Permissions
+                    },
+                    contentFocus = contentFocus,
+                    sidebarFocus = selectedSidebarFocus,
+                    modifier = contentModifier,
+                )
             }
         }
     }
+}
+
+internal fun MonitoringUiState.withAppMetadata(inventory: Map<String, InstalledAppInfo>): MonitoringUiState {
+    val app = foreground ?: return this
+    return copy(foreground = app.copy(appName = inventory[app.packageName]?.appName))
 }

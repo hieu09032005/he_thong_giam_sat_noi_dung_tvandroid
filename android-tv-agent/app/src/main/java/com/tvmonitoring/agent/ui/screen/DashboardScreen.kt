@@ -19,6 +19,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
+import com.tvmonitoring.agent.data.model.MonitoringUiState
 import com.tvmonitoring.agent.ui.component.DashboardInfoCard
 import com.tvmonitoring.agent.ui.component.formatBytes
 
@@ -29,6 +30,7 @@ internal fun DashboardScreen(
     agentId: String,
     applicationsState: ApplicationsUiState,
     usageAccessLabel: String,
+    monitoring: MonitoringUiState,
     firstCardFocus: FocusRequester,
     sidebarFocus: FocusRequester,
     modifier: Modifier = Modifier,
@@ -98,6 +100,16 @@ internal fun DashboardScreen(
         DashboardInfoCard(
             title = "Usage Access",
             values = listOf(null to usageAccessLabel),
+            modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
+        )
+        DashboardInfoCard(
+            title = "App Monitoring",
+            values = listOf(
+                "Status" to monitoring.status.label,
+                "Last observed app" to (monitoring.foreground?.let { it.appName ?: it.packageName } ?: "None"),
+                "Last checked" to monitoringTime(monitoring.lastChecked),
+                "Recent transitions" to monitoring.transitions.size.toString(),
+            ),
             modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
         )
     }
