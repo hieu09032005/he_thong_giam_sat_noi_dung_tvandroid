@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        monitoring.statistics.updateDay()
         refreshUsageAccess()
     }
 
@@ -109,6 +110,8 @@ class MainActivity : ComponentActivity() {
             val applicationsState by applications.state.collectAsState()
             val permissionsState by usageAccess.state.collectAsState()
             val monitoringState by monitoring.sessions.state.collectAsState()
+            val statisticsState by monitoring.statistics.state.collectAsState()
+            val incompleteStatistics by monitoring.statistics.incomplete.collectAsState()
 
             TVMonitoringAgentTheme {
                 Surface(
@@ -123,6 +126,7 @@ class MainActivity : ComponentActivity() {
                             info, identityResult, applicationsState, appIcons, refreshApplications,
                             permissionsState, ::openUsageSettings, ::refreshUsageAccess, ::openAndroidSettings,
                             monitoringState, ::toggleMonitoring,
+                            statisticsState, incompleteStatistics, monitoring.statistics::refresh,
                         )
                     }
                 }

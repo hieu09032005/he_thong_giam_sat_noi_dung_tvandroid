@@ -5,6 +5,7 @@ import com.tvmonitoring.agent.data.model.MonitoringDataStatus
 import com.tvmonitoring.agent.data.model.MonitoringStatus
 import com.tvmonitoring.agent.data.model.UsageAccessStatus
 import com.tvmonitoring.agent.data.repository.MonitoringRepository
+import com.tvmonitoring.agent.data.statistics.UsageStatisticsSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -19,37 +20,59 @@ internal class MonitoringPoller(
     private val query: (Long, Long) -> List<AppUsageEvent>,
     private val wallClock: () -> Long,
     private val elapsedClock: () -> Long,
+    private val statistics: ((Long) -> UsageStatisticsSession)? = null,
 ) {
     private val queryLock = Mutex()
 
     suspend fun run(token: Long, startedAt: Long) {
         val processor = UsageEventProcessor(startedAt)
         val windows = UsageQueryWindow(startedAt)
-        while (sessions.active(token) && poll(token, processor, windows)) {
+        val statisticsSession = statistics?.invoke(startedAt)
+        while (sessions.active(token) && queryLock.withLock { poll(token, processor, windows, statisticsSession) }) {
             delay(UsageQueryWindow.POLL_INTERVAL)
         }
     }
 
-    private suspend fun poll(token: Long, processor: UsageEventProcessor, windows: UsageQueryWindow): Boolean {
-        if (!verifyPermission(token)) return false
+    private suspend fun poll(
+        token: Long, processor: UsageEventProcessor, windows: UsageQueryWindow, statisticsSession: UsageStatisticsSession?,
+    ): Boolean {
+        if (!sessions.active(token)) return false
+        if (!verifyPermission(token)) {
+            statisticsSession?.onGap()
+            return false
+        }
         val window = windows.next(wallClock(), elapsedClock())
         if (window.clockChanged) processor.rebase(window.end)
         val previous = sessions.state.value
         try {
-            val result = queryLock.withLock {
-                withContext(Dispatchers.IO) {
-                    ensureActive()
-                    if (!sessions.active(token)) return@withContext null
-                    val events = query(window.start, window.end)
-                    ensureActive()
-                    processor.process(events, wallClock(), previous)
-                }
+            val result = withContext(Dispatchers.IO) {
+                ensureActive()
+                if (!sessions.active(token)) return@withContext null
+                val events = query(window.start, window.end)
+                ensureActive()
+                events to processor.process(events, wallClock(), previous)
             } ?: return false
             windows.commit(window)
-            sessions.publish(token, result)
+            sessions.publish(token, result.second)
+            if (sessions.active(token) && statisticsSession != null) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        if (sessions.active(token)) {
+                            statisticsSession.accept(
+                                result.first, window.start, window.end, UsageQueryWindow.OVERLAP, window.clockChanged,
+                            )
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: RuntimeException) {
+                    statisticsSession.onGap()
+                }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: RuntimeException) {
+            statisticsSession?.onGap()
             if (failure is SecurityException && !verifyPermission(token)) return false
             sessions.publish(token, previous.copy(
                 dataStatus = if (previous.foreground == null) MonitoringDataStatus.Unavailable else MonitoringDataStatus.Stale,

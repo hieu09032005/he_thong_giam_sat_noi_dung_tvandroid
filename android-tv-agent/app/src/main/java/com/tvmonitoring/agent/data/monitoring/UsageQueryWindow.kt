@@ -40,7 +40,7 @@ internal class UsageQueryWindow(private val startedAt: Long) {
     companion object {
         const val POLL_INTERVAL = 3_000L
         private const val LOOKBACK = 60_000L
-        private const val OVERLAP = 5_000L
+        const val OVERLAP = 5_000L
         private const val CLOCK_JUMP = 5_000L
     }
 }
