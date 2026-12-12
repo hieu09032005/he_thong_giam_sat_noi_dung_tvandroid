@@ -15,17 +15,20 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
 import com.tvmonitoring.agent.data.model.AgentIdentity
+import com.tvmonitoring.agent.data.model.MonitoringStatus
+import com.tvmonitoring.agent.data.model.UsageAccessStatus
+import com.tvmonitoring.agent.data.monitoring.monitoringMessage
 import com.tvmonitoring.agent.data.provider.DeviceInfoProvider
 import com.tvmonitoring.agent.data.provider.AppIconProvider
 import com.tvmonitoring.agent.data.provider.PackageManagerInstalledAppProvider
-import com.tvmonitoring.agent.data.provider.UsageAccessProvider
 import com.tvmonitoring.agent.data.repository.AgentIdentityRepository
 import com.tvmonitoring.agent.data.repository.InstalledAppRepository
 import com.tvmonitoring.agent.data.repository.SettingsNotice
-import com.tvmonitoring.agent.data.repository.UsageAccessRepository
+import com.tvmonitoring.agent.service.AppUsageMonitoringService
 import com.tvmonitoring.agent.ui.navigation.UsageAccessSettingsNavigator
 import com.tvmonitoring.agent.ui.screen.AgentMainScreen
 import com.tvmonitoring.agent.ui.theme.TVMonitoringAgentTheme
@@ -33,7 +36,8 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var identityResult by mutableStateOf<Result<AgentIdentity>?>(null)
-    private val usageAccess by lazy { UsageAccessRepository(UsageAccessProvider(applicationContext)) }
+    private val monitoring by lazy { MonitoringDependencies.get(this) }
+    private val usageAccess get() = monitoring.usageAccess
     private val usageSettings by lazy { UsageAccessSettingsNavigator(::startActivity) }
 
     override fun onResume() {
@@ -43,6 +47,35 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshUsageAccess() {
         lifecycleScope.launch { usageAccess.refresh() }
+    }
+
+    private fun toggleMonitoring() {
+        val sessions = monitoring.sessions
+        if (sessions.state.value.active) {
+            sessions.stop()
+            return
+        }
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val token = sessions.reserve(System.currentTimeMillis()) ?: return
+        lifecycleScope.launch {
+            var sent = false
+            try {
+                val permission = monitoring.checkAccess()
+                if (!sessions.active(token)) return@launch
+                if (permission != UsageAccessStatus.GRANTED) {
+                    sessions.stop(token, MonitoringStatus.PERMISSION_REQUIRED, permission.monitoringMessage())
+                } else if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    sent = startForegroundService(AppUsageMonitoringService.startIntent(this@MainActivity, token)) != null
+                    if (!sent) sessions.stop(token, MonitoringStatus.ERROR, "Android could not start the monitoring service.")
+                }
+            } catch (_: SecurityException) {
+                sessions.stop(token, MonitoringStatus.ERROR, "Android denied the monitoring service start.")
+            } catch (_: IllegalStateException) {
+                sessions.stop(token, MonitoringStatus.ERROR, "Android did not allow the monitoring service to start.")
+            } finally {
+                if (!sent) sessions.stop(token)
+            }
+        }
     }
 
     private fun openUsageSettings() {
@@ -75,6 +108,7 @@ class MainActivity : ComponentActivity() {
             val configuration = LocalConfiguration.current
             val applicationsState by applications.state.collectAsState()
             val permissionsState by usageAccess.state.collectAsState()
+            val monitoringState by monitoring.sessions.state.collectAsState()
 
             TVMonitoringAgentTheme {
                 Surface(
@@ -88,6 +122,7 @@ class MainActivity : ComponentActivity() {
                         AgentMainScreen(
                             info, identityResult, applicationsState, appIcons, refreshApplications,
                             permissionsState, ::openUsageSettings, ::refreshUsageAccess, ::openAndroidSettings,
+                            monitoringState, ::toggleMonitoring,
                         )
                     }
                 }
