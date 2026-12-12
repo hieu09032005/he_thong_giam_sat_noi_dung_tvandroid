@@ -20,6 +20,7 @@ import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
 import com.tvmonitoring.agent.data.model.MonitoringUiState
+import com.tvmonitoring.agent.data.statistics.UsageStatisticsState
 import com.tvmonitoring.agent.ui.component.DashboardInfoCard
 import com.tvmonitoring.agent.ui.component.formatBytes
 
@@ -31,6 +32,8 @@ internal fun DashboardScreen(
     applicationsState: ApplicationsUiState,
     usageAccessLabel: String,
     monitoring: MonitoringUiState,
+    statistics: UsageStatisticsState,
+    mostUsedAppName: String?,
     firstCardFocus: FocusRequester,
     sidebarFocus: FocusRequester,
     modifier: Modifier = Modifier,
@@ -110,6 +113,18 @@ internal fun DashboardScreen(
                 "Last checked" to monitoringTime(monitoring.lastChecked),
                 "Recent transitions" to monitoring.transitions.size.toString(),
             ),
+            modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
+        )
+        val today = (statistics as? UsageStatisticsState.Ready)?.today
+        val pendingLabel = if (statistics == UsageStatisticsState.Loading) "Loading…" else "Unavailable"
+        DashboardInfoCard(
+            title = "Today's Usage",
+            values = listOf(null to (today?.durationMillis?.let(::formatUsageDuration) ?: pendingLabel)),
+            modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
+        )
+        DashboardInfoCard(
+            title = "Most Used App",
+            values = listOf(null to (if (today == null) pendingLabel else mostUsedAppName ?: "None today")),
             modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
         )
     }

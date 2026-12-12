@@ -1,6 +1,7 @@
 package com.tvmonitoring.agent.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import com.tvmonitoring.agent.data.model.InstalledAppInfo
 import com.tvmonitoring.agent.data.model.MonitoringUiState
 import com.tvmonitoring.agent.data.provider.AppIconProvider
 import com.tvmonitoring.agent.data.repository.PermissionsUiState
+import com.tvmonitoring.agent.data.statistics.UsageStatisticsState
 import com.tvmonitoring.agent.ui.component.AgentSidebar
 import com.tvmonitoring.agent.ui.navigation.AgentDestination
 
@@ -46,6 +48,9 @@ internal fun AgentMainScreen(
     openAndroidSettings: () -> Unit,
     monitoringState: MonitoringUiState,
     toggleMonitoring: () -> Unit,
+    statisticsState: UsageStatisticsState,
+    incompleteStatistics: Boolean,
+    refreshStatistics: () -> Unit,
 ) {
     val agentId = identityResult?.getOrNull()?.agentId
         ?: if (identityResult == null) "Loading…" else "Unavailable"
@@ -60,6 +65,10 @@ internal fun AgentMainScreen(
 
     LaunchedEffect(Unit) {
         selectedSidebarFocus.requestFocus()
+    }
+    BackHandler(enabled = destination == AgentDestination.UsageStatistics) {
+        sidebarFocus.getValue(AgentDestination.Dashboard).requestFocus()
+        destination = AgentDestination.Dashboard
     }
 
     Column(
@@ -92,6 +101,9 @@ internal fun AgentMainScreen(
                     applicationsState = applicationsState,
                     usageAccessLabel = permissionsState.statusLabel,
                     monitoring = monitoring,
+                    statistics = statisticsState,
+                    mostUsedAppName = (statisticsState as? UsageStatisticsState.Ready)
+                        ?.today?.mostUsed?.packageName?.let { inventory[it]?.appName ?: it },
                     firstCardFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
@@ -130,6 +142,17 @@ internal fun AgentMainScreen(
                         sidebarFocus.getValue(AgentDestination.Permissions).requestFocus()
                         destination = AgentDestination.Permissions
                     },
+                    contentFocus = contentFocus,
+                    sidebarFocus = selectedSidebarFocus,
+                    modifier = contentModifier,
+                )
+                AgentDestination.UsageStatistics -> UsageStatisticsScreen(
+                    state = statisticsState,
+                    status = monitoring.status,
+                    incomplete = incompleteStatistics,
+                    inventory = inventory,
+                    icons = appIcons,
+                    refresh = refreshStatistics,
                     contentFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
