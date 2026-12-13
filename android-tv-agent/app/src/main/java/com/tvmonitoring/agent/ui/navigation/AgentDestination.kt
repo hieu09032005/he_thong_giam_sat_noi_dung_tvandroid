@@ -9,4 +9,5 @@ enum class AgentDestination(val label: String) {
     UsageStatistics("Usage Statistics"),
     Policies("Policies"),
     Security("Security"),
+    AppLock("App Lock"),
 }

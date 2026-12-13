@@ -20,6 +20,9 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.AgentIdentity
+import com.tvmonitoring.agent.data.applock.AccessibilityAccess
+import com.tvmonitoring.agent.data.applock.AppLockState
+import com.tvmonitoring.agent.data.model.UsageAccessStatus
 import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
 import com.tvmonitoring.agent.data.model.InstalledAppInfo
@@ -56,6 +59,11 @@ internal fun AgentMainScreen(
     lockParent: () -> Unit,
     destination: AgentDestination,
     onDestinationChange: (AgentDestination) -> Unit,
+    accessibility: AccessibilityAccess,
+    accessibilityNotice: String?,
+    openAccessibility: (Boolean) -> Unit,
+    refreshAccessibility: () -> Unit,
+    appLockState: AppLockState,
 ) {
     val agentId = identityResult?.getOrNull()?.agentId
         ?: if (identityResult == null) "Loading…" else "Unavailable"
@@ -134,6 +142,10 @@ internal fun AgentMainScreen(
                     openUsageSettings = openUsageSettings,
                     refresh = refreshUsageAccess,
                     openAndroidSettings = openAndroidSettings,
+                    accessibility = accessibility,
+                    accessibilityNotice = accessibilityNotice,
+                    openAccessibility = openAccessibility,
+                    refreshAccessibility = refreshAccessibility,
                     contentFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
@@ -169,6 +181,11 @@ internal fun AgentMainScreen(
                 )
                 AgentDestination.Security -> SecurityScreen(
                     changePin, lockParent, contentFocus, selectedSidebarFocus, contentModifier,
+                )
+                AgentDestination.AppLock -> AppLockScreen(
+                    accessibility, appLockState, (policyState as? PolicyState.Ready)?.snapshot?.policies,
+                    monitoring.status, permissionsState.snapshot?.status == UsageAccessStatus.GRANTED,
+                    incompleteStatistics, inventory, contentFocus, selectedSidebarFocus, contentModifier,
                 )
             }
         }
