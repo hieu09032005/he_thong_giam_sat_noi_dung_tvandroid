@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
@@ -29,6 +27,8 @@ import com.tvmonitoring.agent.data.model.MonitoringUiState
 import com.tvmonitoring.agent.data.provider.AppIconProvider
 import com.tvmonitoring.agent.data.repository.PermissionsUiState
 import com.tvmonitoring.agent.data.statistics.UsageStatisticsState
+import com.tvmonitoring.agent.data.parent.PolicyRepository
+import com.tvmonitoring.agent.data.parent.PolicyState
 import com.tvmonitoring.agent.ui.component.AgentSidebar
 import com.tvmonitoring.agent.ui.navigation.AgentDestination
 
@@ -51,10 +51,14 @@ internal fun AgentMainScreen(
     statisticsState: UsageStatisticsState,
     incompleteStatistics: Boolean,
     refreshStatistics: () -> Unit,
+    policyRepository: PolicyRepository,
+    changePin: () -> Unit,
+    lockParent: () -> Unit,
+    destination: AgentDestination,
+    onDestinationChange: (AgentDestination) -> Unit,
 ) {
     val agentId = identityResult?.getOrNull()?.agentId
         ?: if (identityResult == null) "Loading…" else "Unavailable"
-    var destination by rememberSaveable { mutableStateOf(AgentDestination.Dashboard) }
     val sidebarFocus = remember { AgentDestination.entries.associateWith { FocusRequester() } }
     val contentFocus = remember(destination) { FocusRequester() }
     val selectedSidebarFocus = sidebarFocus.getValue(destination)
@@ -62,13 +66,14 @@ internal fun AgentMainScreen(
         applicationsState.snapshot?.apps.orEmpty().associateBy { it.packageName }
     }
     val monitoring = monitoringState.withAppMetadata(inventory)
+    val policyState by policyRepository.state.collectAsState(PolicyState.Loading)
 
     LaunchedEffect(Unit) {
         selectedSidebarFocus.requestFocus()
     }
     BackHandler(enabled = destination == AgentDestination.UsageStatistics) {
         sidebarFocus.getValue(AgentDestination.Dashboard).requestFocus()
-        destination = AgentDestination.Dashboard
+        onDestinationChange(AgentDestination.Dashboard)
     }
 
     Column(
@@ -87,7 +92,7 @@ internal fun AgentMainScreen(
         ) {
             AgentSidebar(
                 destination = destination,
-                onSelect = { destination = it },
+                onSelect = onDestinationChange,
                 itemFocus = sidebarFocus,
                 contentFocus = contentFocus,
                 modifier = Modifier.width(168.dp),
@@ -102,6 +107,7 @@ internal fun AgentMainScreen(
                     usageAccessLabel = permissionsState.statusLabel,
                     monitoring = monitoring,
                     statistics = statisticsState,
+                    policies = policyState,
                     mostUsedAppName = (statisticsState as? UsageStatisticsState.Ready)
                         ?.today?.mostUsed?.packageName?.let { inventory[it]?.appName ?: it },
                     firstCardFocus = contentFocus,
@@ -140,7 +146,7 @@ internal fun AgentMainScreen(
                     toggle = toggleMonitoring,
                     openPermissions = {
                         sidebarFocus.getValue(AgentDestination.Permissions).requestFocus()
-                        destination = AgentDestination.Permissions
+                        onDestinationChange(AgentDestination.Permissions)
                     },
                     contentFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
@@ -156,6 +162,13 @@ internal fun AgentMainScreen(
                     contentFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
                     modifier = contentModifier,
+                )
+                AgentDestination.Policies -> PoliciesScreen(
+                    policyState, policyRepository, inventory, appIcons, contentFocus, selectedSidebarFocus,
+                    incompleteStatistics || !monitoring.active, contentModifier,
+                )
+                AgentDestination.Security -> SecurityScreen(
+                    changePin, lockParent, contentFocus, selectedSidebarFocus, contentModifier,
                 )
             }
         }

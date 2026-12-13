@@ -5,8 +5,14 @@ import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.tvmonitoring.agent.data.model.UsageAccessStatus
+import com.tvmonitoring.agent.data.parent.EncryptedParentStorage
+import com.tvmonitoring.agent.data.parent.ParentAuthentication
+import com.tvmonitoring.agent.data.parent.ParentSession
+import com.tvmonitoring.agent.data.parent.ParentStopController
+import com.tvmonitoring.agent.data.parent.PolicyRepository
 import com.tvmonitoring.agent.data.monitoring.MonitoringPoller
 import com.tvmonitoring.agent.data.provider.UsageAccessProvider
 import com.tvmonitoring.agent.data.provider.UsageEventsProvider
@@ -22,8 +28,15 @@ import kotlinx.coroutines.SupervisorJob
 internal class MonitoringDependencies private constructor(context: Context) {
     val sessions = MonitoringRepository()
     val usageAccess = UsageAccessRepository(UsageAccessProvider(context))
+    private val database by lazy { UsageStatisticsDatabase.open(context) }
+    val parentSession = ParentSession()
+    val parentAuth = ParentAuthentication(EncryptedParentStorage(context), boot = {
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    })
+    val parentStop = ParentStopController(parentAuth, parentSession, sessions)
+    val policies = PolicyRepository(context, { database }, parentSession)
     val statistics = UsageStatisticsRepository(
-        { UsageStatisticsDatabase.open(context).usage() },
+        { database.usage() },
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
 
@@ -31,7 +44,10 @@ internal class MonitoringDependencies private constructor(context: Context) {
         ContextCompat.registerReceiver(
             context,
             object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) = statistics.updateDay()
+                override fun onReceive(context: Context, intent: Intent) {
+                    statistics.updateDay()
+                    policies.updateDay()
+                }
             },
             IntentFilter().apply {
                 addAction(Intent.ACTION_DATE_CHANGED)

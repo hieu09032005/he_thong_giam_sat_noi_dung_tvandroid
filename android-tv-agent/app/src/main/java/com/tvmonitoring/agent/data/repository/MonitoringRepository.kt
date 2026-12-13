@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal class MonitoringRepository {
     private val mutableState = MutableStateFlow(MonitoringUiState())
     val state = mutableState.asStateFlow()
-    private var generation = 0L
+    private var generation = java.security.SecureRandom().nextLong().ushr(2)
     private var requestedAt = 0L
 
     @Synchronized
@@ -23,6 +23,9 @@ internal class MonitoringRepository {
 
     @Synchronized
     fun active(token: Long): Boolean = generation == token && state.value.active
+
+    @Synchronized
+    fun currentToken(): Long? = generation.takeIf { state.value.active }
 
     @Synchronized
     fun running(token: Long): Boolean {
