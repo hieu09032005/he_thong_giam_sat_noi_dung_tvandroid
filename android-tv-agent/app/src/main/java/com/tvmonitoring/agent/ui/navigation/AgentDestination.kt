@@ -7,4 +7,6 @@ enum class AgentDestination(val label: String) {
     Permissions("Permissions"),
     Monitoring("Monitoring"),
     UsageStatistics("Usage Statistics"),
+    Policies("Policies"),
+    Security("Security"),
 }

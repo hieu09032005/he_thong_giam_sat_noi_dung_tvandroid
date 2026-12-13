@@ -13,6 +13,7 @@ import android.os.IBinder
 import com.tvmonitoring.agent.MainActivity
 import com.tvmonitoring.agent.MonitoringDependencies
 import com.tvmonitoring.agent.data.model.MonitoringStatus
+import com.tvmonitoring.agent.data.model.UsageAccessStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class AppUsageMonitoringService : Service() {
@@ -29,6 +31,7 @@ class AppUsageMonitoringService : Service() {
     private var latestStartId = 0
     private var polling: Job? = null
     private var watching: Job? = null
+    private var evaluating: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -36,11 +39,6 @@ class AppUsageMonitoringService : Service() {
         latestStartId = startId
         val token = intent?.getLongExtra(EXTRA_TOKEN, 0L) ?: 0L
         val sessions = dependencies.sessions
-        if (intent?.action == ACTION_STOP) {
-            sessions.stop(token)
-            if (owner == null) stopSelfResult(startId)
-            return START_NOT_STICKY
-        }
         if (intent?.action != ACTION_START) {
             if (owner == null) stopSelfResult(startId)
             return START_NOT_STICKY
@@ -69,15 +67,26 @@ class AppUsageMonitoringService : Service() {
         val startedAt = checkNotNull(sessions.state.value.startedAt)
         owner = token
         watching?.cancel()
+        evaluating?.cancel()
         val previous = polling
         polling = scope.launch {
             previous?.cancelAndJoin()
             dependencies.poller.run(token, startedAt)
         }
+        evaluating = scope.launch {
+            dependencies.policies.evaluateWhileRunning(
+                sessions.state,
+                dependencies.usageAccess.state.map { it.snapshot?.status },
+            ) {
+                sessions.active(token) && sessions.state.value.status == MonitoringStatus.RUNNING &&
+                    dependencies.usageAccess.state.value.snapshot?.status == UsageAccessStatus.GRANTED
+            }
+        }
         watching = scope.launch {
             sessions.state.first { !sessions.active(token) }
             if (owner == token) {
                 polling?.cancel()
+                evaluating?.cancel()
                 stopSelfResult(latestStartId)
             }
         }
@@ -99,10 +108,13 @@ class AppUsageMonitoringService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val stop = PendingIntent.getService(
+        val stop = PendingIntent.getActivity(
             this, token.toInt(),
-            Intent(this, AppUsageMonitoringService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_TOKEN, token),
-            PendingIntent.FLAG_IMMUTABLE,
+            Intent(this, MainActivity::class.java)
+                .setAction(MainActivity.ACTION_AUTHENTICATE_STOP)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_MONITORING_TOKEN, token),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_recent_history)
@@ -110,13 +122,12 @@ class AppUsageMonitoringService : Service() {
             .setContentText("TVMonitoring Agent is observing app activity for this session.")
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop monitoring", stop).build())
+            .addAction(Notification.Action.Builder(null, "Authenticate to stop", stop).build())
             .build()
     }
 
     companion object {
         private const val ACTION_START = "com.tvmonitoring.agent.monitoring.START"
-        private const val ACTION_STOP = "com.tvmonitoring.agent.monitoring.STOP"
         private const val EXTRA_TOKEN = "session_token"
         private const val CHANNEL_ID = "app_monitoring"
         private const val NOTIFICATION_ID = 611

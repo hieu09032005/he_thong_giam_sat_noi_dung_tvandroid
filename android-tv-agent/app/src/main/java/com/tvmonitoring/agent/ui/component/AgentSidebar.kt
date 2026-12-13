@@ -1,6 +1,8 @@
 package com.tvmonitoring.agent.ui.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +37,7 @@ internal fun AgentSidebar(
         shape = MaterialTheme.shapes.medium,
     )
     Column(
-        modifier = modifier.selectableGroup(),
+        modifier = modifier.verticalScroll(rememberScrollState()).selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AgentDestination.entries.forEach { item ->

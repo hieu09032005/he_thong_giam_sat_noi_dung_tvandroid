@@ -13,6 +13,11 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.tvmonitoring.agent.data.parent.AppPolicy
+import com.tvmonitoring.agent.data.parent.PolicyDao
+import com.tvmonitoring.agent.data.parent.PolicyViolation
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -83,15 +88,26 @@ internal abstract class UsageStatisticsDao {
     }
 }
 
-@Database(entities = [DailyAppUsage::class, UsageCheckpoint::class], version = 1)
+@Database(entities = [DailyAppUsage::class, UsageCheckpoint::class, AppPolicy::class, PolicyViolation::class], version = 2)
 internal abstract class UsageStatisticsDatabase : RoomDatabase() {
     abstract fun usage(): UsageStatisticsDao
+    abstract fun policies(): PolicyDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS app_policy (packageName TEXT NOT NULL PRIMARY KEY, policyType TEXT NOT NULL, dailyLimitMillis INTEGER, isEnabled INTEGER NOT NULL, revision INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS policy_violation (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, packageName TEXT NOT NULL, policyRevision INTEGER NOT NULL, violationType TEXT NOT NULL, usageDate TEXT NOT NULL, usedMillis INTEGER NOT NULL, limitMillis INTEGER, detectedAt INTEGER NOT NULL, deduplicationKey TEXT NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_policy_violation_deduplicationKey ON policy_violation (deduplicationKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_policy_violation_usageDate ON policy_violation (usageDate)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_policy_violation_packageName ON policy_violation (packageName)")
+            }
+        }
+
         fun open(context: Context, name: String = "usage_statistics.db"): UsageStatisticsDatabase =
             Room.databaseBuilder(
                 context, UsageStatisticsDatabase::class.java,
                 File(context.noBackupFilesDir, name).absolutePath,
-            ).build()
+            ).addMigrations(MIGRATION_1_2).build()
     }
 }

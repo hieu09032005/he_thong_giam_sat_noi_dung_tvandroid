@@ -186,10 +186,24 @@ internal fun ApplicationsScreen(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun ApplicationAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ApplicationAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
+        colors = if (selected) ClickableSurfaceDefaults.colors(
+            containerColor = colors.secondaryContainer,
+            contentColor = colors.onSecondaryContainer,
+            focusedContainerColor = colors.secondaryContainer,
+            focusedContentColor = colors.onSecondaryContainer,
+        ) else ClickableSurfaceDefaults.colors(),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(
