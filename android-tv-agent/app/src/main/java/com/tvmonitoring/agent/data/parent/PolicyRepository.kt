@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import androidx.room.withTransaction
+import com.tvmonitoring.agent.data.applock.PolicyKey
+import com.tvmonitoring.agent.data.applock.lockKey
 import com.tvmonitoring.agent.data.model.MonitoringStatus
 import com.tvmonitoring.agent.data.model.MonitoringUiState
 import com.tvmonitoring.agent.data.model.UsageAccessStatus
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
@@ -68,6 +72,29 @@ internal class PolicyRepository(
 
     fun updateDay() { day.value = LocalDate.now().toString() }
     fun refresh() { updateDay(); refreshes.update { it + 1 } }
+
+    val enforcementPolicies: Flow<List<AppPolicy>?> = refreshes.flatMapLatest {
+        flow<List<AppPolicy>?> { emitAll(database().policies().observe()) }.catch { emit(null) }
+    }.flowOn(Dispatchers.IO)
+
+    val enforcementUsage: Flow<Pair<LocalDate, Map<String, Long>>?> = combine(day, refreshes) { date, _ -> date }
+        .flatMapLatest { date ->
+            flow<Pair<LocalDate, Map<String, Long>>?> {
+                emitAll(database().usage().observe(date, date).map { rows ->
+                    LocalDate.parse(date) to rows.associate { it.packageName to it.totalForegroundMillis }
+                })
+            }.catch { emit(null) }
+        }.flowOn(Dispatchers.IO)
+
+    suspend fun withCurrentLockPolicy(key: PolicyKey, action: () -> Unit) {
+        val db = database()
+        db.withTransaction {
+            val policy = db.policies().find(key.packageName)
+            if (policy?.isEnabled == true && policy.lockKey == key) {
+                withContext(Dispatchers.Main.immediate) { action() }
+            }
+        }
+    }
 
     suspend fun save(
         packageName: String, type: PolicyType, minutes: Long?, enabled: Boolean, expectedRevision: Long?,
@@ -158,9 +185,12 @@ internal fun violationsFor(
 }
 
 @Suppress("DEPRECATION")
-private fun protectedPackages(context: Context): Set<String> = buildSet {
+internal fun protectedPackages(context: Context): Set<String> = buildSet {
     add(context.packageName)
     add("android")
+    add("com.android.systemui")
+    add("com.android.settings")
+    add("com.android.tv.settings")
     add("com.android.permissioncontroller")
     add("com.google.android.permissioncontroller")
     val manager = context.packageManager
@@ -168,6 +198,7 @@ private fun protectedPackages(context: Context): Set<String> = buildSet {
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
         Intent(Settings.ACTION_SETTINGS),
         Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
         Intent(Settings.ACTION_APPLICATION_SETTINGS),
     )
     for (intent in intents) {

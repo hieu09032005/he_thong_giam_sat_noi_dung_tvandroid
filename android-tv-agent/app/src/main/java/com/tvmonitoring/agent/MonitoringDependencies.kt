@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.tvmonitoring.agent.data.model.UsageAccessStatus
+import com.tvmonitoring.agent.data.applock.AppLockStore
 import com.tvmonitoring.agent.data.parent.EncryptedParentStorage
 import com.tvmonitoring.agent.data.parent.ParentAuthentication
 import com.tvmonitoring.agent.data.parent.ParentSession
@@ -27,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 
 internal class MonitoringDependencies private constructor(context: Context) {
     val sessions = MonitoringRepository()
+    val appLock = AppLockStore()
     val usageAccess = UsageAccessRepository(UsageAccessProvider(context))
     private val database by lazy { UsageStatisticsDatabase.open(context) }
     val parentSession = ParentSession()

@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
 import com.tvmonitoring.agent.data.model.AgentIdentity
+import com.tvmonitoring.agent.data.applock.AccessibilityAccess
 import com.tvmonitoring.agent.data.model.MonitoringStatus
 import com.tvmonitoring.agent.data.model.UsageAccessStatus
 import com.tvmonitoring.agent.data.monitoring.monitoringMessage
@@ -37,6 +38,7 @@ import com.tvmonitoring.agent.data.repository.AgentIdentityRepository
 import com.tvmonitoring.agent.data.repository.InstalledAppRepository
 import com.tvmonitoring.agent.data.repository.SettingsNotice
 import com.tvmonitoring.agent.service.AppUsageMonitoringService
+import com.tvmonitoring.agent.service.readAccessibilityAccess
 import com.tvmonitoring.agent.ui.navigation.UsageAccessSettingsNavigator
 import com.tvmonitoring.agent.ui.navigation.AgentDestination
 import com.tvmonitoring.agent.ui.screen.AgentMainScreen
@@ -59,6 +61,8 @@ class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var changeReady by mutableStateOf(false)
     private var stopToken: Long? = null
+    private var accessibility by mutableStateOf(AccessibilityAccess.Unavailable)
+    private var accessibilityNotice by mutableStateOf<String?>(null)
 
     companion object {
         internal const val ACTION_AUTHENTICATE_STOP = "com.tvmonitoring.agent.AUTHENTICATE_STOP"
@@ -197,6 +201,21 @@ class MainActivity : ComponentActivity() {
         monitoring.statistics.updateDay()
         monitoring.policies.updateDay()
         refreshUsageAccess()
+        refreshAccessibility()
+    }
+
+    private fun refreshAccessibility() {
+        accessibility = readAccessibilityAccess(this, monitoring.appLock.state.value.connected)
+    }
+
+    private fun openAccessibilitySettings(fallback: Boolean) {
+        if (!parentSession.authorized()) return
+        val opened = if (fallback) usageSettings.openAndroidSettings() else usageSettings.openAccessibility()
+        accessibilityNotice = when {
+            opened -> null
+            fallback -> "Android Settings could not be opened. Use your TV's Settings menu."
+            else -> "Accessibility Settings could not be opened from the agent."
+        }
     }
 
     private fun refreshUsageAccess() {
@@ -302,6 +321,8 @@ class MainActivity : ComponentActivity() {
             val monitoringState by monitoring.sessions.state.collectAsState()
             val statisticsState by monitoring.statistics.state.collectAsState()
             val incompleteStatistics by monitoring.statistics.incomplete.collectAsState()
+            val appLockState by monitoring.appLock.state.collectAsState()
+            LaunchedEffect(appLockState.connected) { refreshAccessibility() }
 
             TVMonitoringAgentTheme {
                 Surface(
@@ -322,6 +343,11 @@ class MainActivity : ComponentActivity() {
                             lockParent = ::lockParent,
                             destination = destination,
                             onDestinationChange = { destination = it },
+                            accessibility = accessibility,
+                            accessibilityNotice = accessibilityNotice,
+                            openAccessibility = ::openAccessibilitySettings,
+                            refreshAccessibility = ::refreshAccessibility,
+                            appLockState = appLockState,
                         )
                     }
                 }

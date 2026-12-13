@@ -17,6 +17,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.UsageAccessStatus
+import com.tvmonitoring.agent.data.applock.AccessibilityAccess
 import com.tvmonitoring.agent.data.repository.PermissionsUiState
 import com.tvmonitoring.agent.data.repository.SettingsNotice
 import java.text.SimpleDateFormat
@@ -30,6 +31,10 @@ internal fun PermissionsScreen(
     openUsageSettings: () -> Unit,
     refresh: () -> Unit,
     openAndroidSettings: () -> Unit,
+    accessibility: AccessibilityAccess,
+    accessibilityNotice: String?,
+    openAccessibility: (Boolean) -> Unit,
+    refreshAccessibility: () -> Unit,
     contentFocus: FocusRequester,
     sidebarFocus: FocusRequester,
     modifier: Modifier = Modifier,
@@ -79,6 +84,19 @@ internal fun PermissionsScreen(
                 openAndroidSettings,
                 Modifier.focusProperties { left = sidebarFocus },
             )
+        }
+        Text("Accessibility Access", style = MaterialTheme.typography.titleLarge)
+        Text(accessibility.label, style = MaterialTheme.typography.titleMedium)
+        Text("Enable TVMonitoring App Lock in Android Settings to apply app restrictions. The service uses the foreground app package and does not read window contents.")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ApplicationAction("Open Accessibility Settings", { openAccessibility(false) },
+                Modifier.focusProperties { left = sidebarFocus })
+            ApplicationAction("Refresh Accessibility", refreshAccessibility)
+        }
+        accessibilityNotice?.let {
+            Text(it)
+            ApplicationAction("Open Android Settings", { openAccessibility(true) },
+                Modifier.focusProperties { left = sidebarFocus })
         }
     }
 }
