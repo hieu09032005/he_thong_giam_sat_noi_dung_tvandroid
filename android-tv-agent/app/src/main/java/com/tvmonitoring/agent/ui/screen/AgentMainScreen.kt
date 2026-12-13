@@ -22,6 +22,8 @@ import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.AgentIdentity
 import com.tvmonitoring.agent.data.applock.AccessibilityAccess
 import com.tvmonitoring.agent.data.applock.AppLockState
+import com.tvmonitoring.agent.data.backend.BackendConnection
+import com.tvmonitoring.agent.data.backend.BackendNetwork
 import com.tvmonitoring.agent.data.model.UsageAccessStatus
 import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
@@ -64,6 +66,8 @@ internal fun AgentMainScreen(
     openAccessibility: (Boolean) -> Unit,
     refreshAccessibility: () -> Unit,
     appLockState: AppLockState,
+    backendConnection: () -> BackendConnection,
+    backendNetwork: () -> BackendNetwork,
 ) {
     val agentId = identityResult?.getOrNull()?.agentId
         ?: if (identityResult == null) "Loading…" else "Unavailable"
@@ -79,7 +83,7 @@ internal fun AgentMainScreen(
     LaunchedEffect(Unit) {
         selectedSidebarFocus.requestFocus()
     }
-    BackHandler(enabled = destination == AgentDestination.UsageStatistics) {
+    BackHandler(enabled = destination == AgentDestination.UsageStatistics || destination == AgentDestination.BackendConnection) {
         sidebarFocus.getValue(AgentDestination.Dashboard).requestFocus()
         onDestinationChange(AgentDestination.Dashboard)
     }
@@ -186,6 +190,9 @@ internal fun AgentMainScreen(
                     accessibility, appLockState, (policyState as? PolicyState.Ready)?.snapshot?.policies,
                     monitoring.status, permissionsState.snapshot?.status == UsageAccessStatus.GRANTED,
                     incompleteStatistics, inventory, contentFocus, selectedSidebarFocus, contentModifier,
+                )
+                AgentDestination.BackendConnection -> BackendConnectionScreen(
+                    backendConnection(), backendNetwork(), contentFocus, selectedSidebarFocus, contentModifier,
                 )
             }
         }

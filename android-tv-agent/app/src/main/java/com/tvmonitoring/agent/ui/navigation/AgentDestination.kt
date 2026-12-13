@@ -10,4 +10,5 @@ enum class AgentDestination(val label: String) {
     Policies("Policies"),
     Security("Security"),
     AppLock("App Lock"),
+    BackendConnection("Backend Connection"),
 }

@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
     private fun lockParent() {
         parentSession.lock()
+        monitoring.cancelBackendCheck()
         resetChallenge()
     }
 
@@ -348,6 +349,8 @@ class MainActivity : ComponentActivity() {
                             openAccessibility = ::openAccessibilitySettings,
                             refreshAccessibility = ::refreshAccessibility,
                             appLockState = appLockState,
+                            backendConnection = monitoring::backend,
+                            backendNetwork = { monitoring.backendNetwork },
                         )
                     }
                 }
