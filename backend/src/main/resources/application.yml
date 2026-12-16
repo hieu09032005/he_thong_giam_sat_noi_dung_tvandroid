@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:8080}
+  forward-headers-strategy: none
   error:
     include-message: never
     include-stacktrace: never
@@ -21,6 +22,18 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate.jdbc.time_zone: UTC
   flyway:
     enabled: true
     create-schemas: false
+
+tvmonitoring:
+  security:
+    jwt-secret: ${JWT_SECRET:}
+    pairing-secret: ${PAIRING_SECRET:}
+
+logging:
+  level:
+    # MySQL duplicate-key messages can include the actual value of a token hash.
+    org.hibernate.orm.jdbc.error: 'OFF'
