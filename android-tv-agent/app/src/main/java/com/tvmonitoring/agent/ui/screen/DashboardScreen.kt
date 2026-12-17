@@ -20,6 +20,8 @@ import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
 import com.tvmonitoring.agent.data.model.MonitoringUiState
+import com.tvmonitoring.agent.data.backend.BackendSyncState
+import com.tvmonitoring.agent.data.backend.label
 import com.tvmonitoring.agent.data.statistics.UsageStatisticsState
 import com.tvmonitoring.agent.data.parent.PolicyState
 import com.tvmonitoring.agent.ui.component.DashboardInfoCard
@@ -35,6 +37,7 @@ internal fun DashboardScreen(
     monitoring: MonitoringUiState,
     statistics: UsageStatisticsState,
     policies: PolicyState,
+    backendSync: BackendSyncState,
     mostUsedAppName: String?,
     firstCardFocus: FocusRequester,
     sidebarFocus: FocusRequester,
@@ -80,7 +83,17 @@ internal fun DashboardScreen(
         }
         DashboardInfoCard(
             title = "Agent ID",
-            values = listOf(null to agentId, "Registration Status" to REGISTRATION_STATUS),
+            values = listOf(null to agentId, "Registration Status" to backendSync.registration),
+            modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
+        )
+        DashboardInfoCard(
+            title = "Backend Synchronization",
+            values = listOf(
+                "Status" to backendSync.status.label,
+                "Device" to (backendSync.deviceId?.toString() ?: "Not paired"),
+                "Last sync" to (monitoringTime(backendSync.lastSyncAt) ?: "Never"),
+                "Pending violations" to backendSync.pendingViolations.toString(),
+            ),
             modifier = Modifier.fillMaxWidth().focusProperties { left = sidebarFocus },
         )
         val snapshot = applicationsState.snapshot

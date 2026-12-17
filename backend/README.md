@@ -57,6 +57,24 @@ Flyway kết nối khi khởi động và quản lý lịch sử schema. Hiberna
 
 Backend yêu cầu `JWT_SECRET` và `PAIRING_SECRET` là hai khóa Base64 khác nhau, mỗi khóa giải mã thành ít nhất 32 byte ngẫu nhiên. Ví dụ trên dành cho lần tạo khóa đầu tiên. Lưu khóa trong nơi quản lý bí mật của môi trường triển khai và nạp lại khi restart. Thay JWT secret làm JWT cũ mất hiệu lực. Thay pairing secret làm các mã đang phát hành mất hiệu lực. Production yêu cầu HTTPS cho lưu lượng xác thực và pairing.
 
+## BE05 Agent integration
+
+Agent BE05 dùng đúng ba API thiết bị hiện có: `POST /api/v1/devices/pair` (mã 6 chữ số),
+`GET /api/v1/devices/me` (xác minh Device Token) và `POST /api/v1/devices/me/sync` (device
+information, complete inventory, cumulative daily usage, policy revision và policy violations).
+Agent không gửi Parent PIN hay Parent JWT. Device Token chỉ được trả một lần cho Agent, lưu dưới
+Android Keystore/AES-256-GCM ở phía Agent; Backend chỉ lưu hash token. Cấu hình Backend vẫn lấy
+từ biến môi trường (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `PAIRING_SECRET`),
+không đưa credential vào APK.
+
+Agent tạo pairing generation mới sau mỗi lần pair thành công và lập usage baseline trước lần sync
+đầu tiên để ngăn gửi dữ liệu trước pairing hoặc của owner trước. Agent chỉ gửi phần tăng lũy kế
+từ các phiên monitoring bắt đầu trong generation hiện tại, kể cả trong ngày pairing. Các policy remote được snapshot
+nguyên tử, giữ cache khi offline và hợp nhất với local policy theo chiến lược bảo thủ (chọn
+ALWAYS_RESTRICTED hoặc daily limit nhỏ hơn). Đồng bộ tự động chỉ chạy khi monitoring session do
+người dùng bật; chu kỳ 45 giây, batch tối đa 500 usage rows, backoff có giới hạn cho lỗi tạm thời.
+HTTP 401 đưa association vào trạng thái xác thực lỗi và không tự động pair lại.
+
 ## Health Check và Android TV Emulator
 
 1. Nếu mock Backend Python đang chạy, hãy dừng tiến trình mock trước để giải phóng cổng 8080.
@@ -290,3 +308,11 @@ Trong môi trường không bootstrap được Maven Wrapper, có thể dùng Ma
 | Flyway lỗi khi khởi động | Kiểm tra MySQL80, cổng 3306, schema và quyền của tài khoản Backend. Backend có thể dừng trước khi health endpoint hoạt động. |
 | Health trả 503 | Backend còn chạy và JDBC probe thất bại. Kiểm tra kết nối MySQL rồi gọi lại endpoint để quan sát phục hồi. |
 | Windows gọi được nhưng Emulator chưa Connected | Kiểm tra bản debug, URL `10.0.2.2:8080` và phản hồi JSON của Backend. |
+## BE05 UTC storage
+
+Absolute instants are converted to UTC LocalDateTime fields at microsecond precision.
+Hibernate binds Java time directly through JDBC 4.2. Connector/J sets the connection
+and MySQL session to +00:00. The Agent's usageDate remains a calendar date.
+Before deploying over an existing database, compare raw DATETIME values against
+independent event timestamps and historical writer time zones. Mixed historical
+offsets cannot safely be repaired by a blanket shift. No historical rows are converted.

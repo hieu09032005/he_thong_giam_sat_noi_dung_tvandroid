@@ -16,6 +16,12 @@ import com.tvmonitoring.agent.data.backend.BackendHealthClient
 import com.tvmonitoring.agent.data.backend.BackendNetwork
 import com.tvmonitoring.agent.data.backend.BackendUrlPolicy
 import com.tvmonitoring.agent.data.backend.BackendUrlStorage
+import com.tvmonitoring.agent.data.backend.BackendCredentialStore
+import com.tvmonitoring.agent.data.backend.BackendAgentClient
+import com.tvmonitoring.agent.data.backend.BackendSyncCoordinator
+import com.tvmonitoring.agent.data.provider.DeviceInfoProvider
+import com.tvmonitoring.agent.data.repository.AgentIdentityRepository
+import com.tvmonitoring.agent.data.backend.NetworkStatus
 import com.tvmonitoring.agent.data.parent.EncryptedParentStorage
 import com.tvmonitoring.agent.data.parent.ParentAuthentication
 import com.tvmonitoring.agent.data.parent.ParentSession
@@ -33,12 +39,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 internal class MonitoringDependencies private constructor(context: Context) {
     val sessions = MonitoringRepository()
     val appLock = AppLockStore()
     val usageAccess = UsageAccessRepository(UsageAccessProvider(context))
     private val database by lazy { UsageStatisticsDatabase.open(context) }
+    private val generation = AtomicLong(0L)
+    private val identityRepository = AgentIdentityRepository.getInstance(context)
     val parentSession = ParentSession()
     val backendNetwork by lazy { BackendNetwork(context.getSystemService(ConnectivityManager::class.java)) }
     private val backendConnection = lazy {
@@ -67,6 +76,31 @@ internal class MonitoringDependencies private constructor(context: Context) {
         { database.usage() },
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
+    private var applicationState: () -> com.tvmonitoring.agent.data.model.ApplicationsUiState =
+        { com.tvmonitoring.agent.data.model.ApplicationsUiState.Loading }
+    private val backendSyncCoordinator by lazy {
+        BackendSyncCoordinator(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            url = { backend().state.value.url },
+            credentialStore = BackendCredentialStore(context),
+            client = BackendAgentClient(),
+            database = { database },
+            policies = policies,
+            deviceInfo = { DeviceInfoProvider(context).read(
+                context.resources.displayMetrics.widthPixels, context.resources.displayMetrics.heightPixels,
+            ) },
+            applications = { applicationState() },
+            agentId = { identityRepository.load().getOrNull()?.agentId },
+            networkAvailable = { backendNetwork.current() != NetworkStatus.NoNetwork },
+            authorized = parentSession::authorized,
+            generationChanged = generation::set,
+        )
+    }
+
+    fun backendSync(): BackendSyncCoordinator = backendSyncCoordinator
+    fun setApplicationState(provider: () -> com.tvmonitoring.agent.data.model.ApplicationsUiState) {
+        applicationState = provider
+    }
 
     init {
         ContextCompat.registerReceiver(
@@ -91,7 +125,10 @@ internal class MonitoringDependencies private constructor(context: Context) {
         query = UsageEventsProvider(context)::query,
         wallClock = System::currentTimeMillis,
         elapsedClock = SystemClock::elapsedRealtime,
-        statistics = { startedAt -> UsageStatisticsSession(startedAt, statistics::record, statistics::markIncomplete) },
+        statistics = { startedAt ->
+            val owner = generation.get()
+            UsageStatisticsSession(startedAt, { statistics.record(it.copy(sessionGeneration = owner)) }, statistics::markIncomplete)
+        },
     )
 
     suspend fun checkAccess(): UsageAccessStatus {

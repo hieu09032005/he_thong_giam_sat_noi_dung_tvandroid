@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -21,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -36,14 +38,21 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvmonitoring.agent.data.backend.BackendConnection
 import com.tvmonitoring.agent.data.backend.BackendNetwork
+import com.tvmonitoring.agent.data.backend.BackendSyncCoordinator
+import com.tvmonitoring.agent.data.backend.PairingStatus
+import com.tvmonitoring.agent.data.backend.label
 import com.tvmonitoring.agent.data.backend.HealthStatus
 import com.tvmonitoring.agent.data.backend.canTestBackend
 import java.util.Date
+import kotlinx.coroutines.launch
+import com.tvmonitoring.agent.ui.component.NumericKeypad
 
 @Composable
 internal fun BackendConnectionScreen(
     connection: BackendConnection,
     network: BackendNetwork,
+    sync: BackendSyncCoordinator,
+    deviceName: String,
     firstFocus: FocusRequester,
     sidebarFocus: FocusRequester,
     modifier: Modifier = Modifier,
@@ -56,6 +65,12 @@ internal fun BackendConnectionScreen(
     val editorFocus = remember { FocusRequester() }
     var editing by remember { mutableStateOf(false) }
     var returnFocus by remember { mutableStateOf(false) }
+    var pairingCode by remember { mutableStateOf("") }
+    var pairingMessage by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val syncState by sync.state.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
+    val keypadFocus = remember { FocusRequester() }
     val finish = {
         keyboard?.hide()
         editing = false
@@ -140,5 +155,54 @@ internal fun BackendConnectionScreen(
             else -> null
         }
         details?.let { Text(it) }
+
+        Text("Pairing", style = MaterialTheme.typography.titleMedium)
+        Text("Enter a six-digit code issued by the Backend for your parent account.")
+        Text("Pairing code: ${pairingCode.ifEmpty { "—" }}", style = MaterialTheme.typography.titleLarge)
+        NumericKeypad(
+            submitLabel = "Pair Device", submitEnabled = pairingCode.length == 6 && normalized != null &&
+                normalized == state.url && syncState.deviceId == null && syncState.status != PairingStatus.VERIFYING,
+            onDigit = { if (pairingCode.length < 6) pairingCode += it },
+            onErase = { pairingCode = pairingCode.dropLast(1) },
+            onSubmit = {
+                pairingMessage = "Verifying pairing…"
+                coroutineScope.launch {
+                    val result = sync.pair(pairingCode, deviceName)
+                    pairingMessage = if (result.isSuccess) "Device paired and verified."
+                        else "Pairing failed. Check the parent device list before requesting another code."
+                    pairingCode = ""
+                }
+            },
+            firstKey = keypadFocus,
+            modifier = Modifier.widthIn(max = 350.dp).fillMaxWidth(),
+            leftEdge = sidebarFocus,
+        )
+        Text("Pairing status: ${syncState.status.label}")
+        syncState.deviceId?.let { Text("Device ID: $it") }
+        syncState.deviceName?.let { Text("Device name: $it") }
+        syncState.error?.let { Text(it, color = colors.error) }
+        syncState.lastVerifiedAt?.let { Text("Last verified: ${DateFormat.getTimeFormat(context).format(Date(it))}") }
+        syncState.lastSyncAt?.let { Text("Last successful sync: ${DateFormat.getTimeFormat(context).format(Date(it))}") }
+        Text("Policy revision: ${syncState.policyRevision}")
+        Text("Pending violations: ${syncState.pendingViolations}")
+        pairingMessage?.let { Text(it, color = if (syncState.error != null) colors.error else colors.onSurface) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ApplicationAction("Verify Device", { coroutineScope.launch { sync.verify() } }, left,
+                enabled = syncState.status != PairingStatus.VERIFYING && syncState.deviceId != null)
+            ApplicationAction("Sync Now", { coroutineScope.launch { sync.syncNow() } }, left,
+                enabled = syncState.status != PairingStatus.SYNCING && syncState.deviceId != null)
+        }
+        ApplicationAction("Clear Association", { confirmClear = true }, left,
+            enabled = syncState.deviceId != null || syncState.status == PairingStatus.STORAGE_ERROR)
+        if (confirmClear) {
+            Text("Remove local credentials and remote policies? Unpair separately on the parent account to revoke access.")
+            ApplicationAction("Cancel", { confirmClear = false }, left)
+            ApplicationAction("Confirm local removal", {
+                firstFocus.requestFocus()
+                confirmClear = false
+                pairingMessage = null
+                coroutineScope.launch { sync.clearAssociation() }
+            }, left)
+        }
     }
 }

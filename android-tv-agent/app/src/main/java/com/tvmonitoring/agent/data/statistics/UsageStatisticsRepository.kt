@@ -61,6 +61,13 @@ internal class UsageStatisticsRepository(
             summarize(dao.read(from.toString(), through.toString()), from, through)
         }
     }
+
+    suspend fun readRows(from: LocalDate, through: LocalDate): List<DailyAppUsage> = withContext(Dispatchers.IO) {
+        require(!through.isBefore(from))
+        dao.read(from.toString(), through.toString())
+    }
+
+    suspend fun readAllRows(): List<DailyAppUsage> = withContext(Dispatchers.IO) { dao.readAll() }
 }
 
 internal fun summarize(rows: List<DailyAppUsage>, from: LocalDate, through: LocalDate): UsageSummary {

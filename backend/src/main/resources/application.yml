@@ -18,12 +18,16 @@ spring:
       data-source-properties:
         connectTimeout: 2000
         socketTimeout: 3000
+        connectionTimeZone: "+00:00"
+        forceConnectionTimeZoneToSession: true
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
     properties:
       hibernate.jdbc.time_zone: UTC
+      # DATETIME columns already contain UTC wall fields. Avoid a JVM-local Timestamp bridge.
+      hibernate.type.java_time_use_direct_jdbc: true
   flyway:
     enabled: true
     create-schemas: false

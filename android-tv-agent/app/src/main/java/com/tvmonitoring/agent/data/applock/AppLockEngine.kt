@@ -8,10 +8,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-internal data class PolicyKey(val packageName: String, val revision: Long, val createdAt: Long)
+internal data class PolicyKey(val packageName: String, val revision: Long, val createdAt: Long,
+    val generation: Long = 0, val remoteId: Long? = null)
 
 internal val AppPolicy.lockKey: PolicyKey
-    get() = PolicyKey(packageName, revision, createdAt)
+    get() = PolicyKey(packageName, revision, createdAt, pairingGeneration, backendPolicyId)
 
 internal data class UnlockGrant(val key: PolicyKey, val expiresAt: Long) {
     fun covers(policy: AppPolicy, now: Long): Boolean = key == policy.lockKey && now < expiresAt
