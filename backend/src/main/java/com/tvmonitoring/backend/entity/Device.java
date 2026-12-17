@@ -56,6 +56,8 @@ public class Device {
     private LocalDateTime deviceInfoUpdatedAt;
     private LocalDateTime inventoryCapturedAt;
     private LocalDateTime inventoryUpdatedAt;
+    @Column(nullable = false)
+    private long policyRevision;
 
     protected Device() {}
 
@@ -116,6 +118,7 @@ public class Device {
     public LocalDateTime deviceInfoUpdatedAt() { return deviceInfoUpdatedAt; }
     public LocalDateTime inventoryCapturedAt() { return inventoryCapturedAt; }
     public LocalDateTime inventoryUpdatedAt() { return inventoryUpdatedAt; }
+    public long policyRevision() { return policyRevision; }
 
     public void updateInfo(String manufacturer, String brand, String model, String deviceCodeName,
             String androidVersion, Integer sdkInt, String supportedAbis, Integer availableProcessors,
@@ -165,5 +168,10 @@ public class Device {
         agentId = null;
         unpairedAt = now;
         updatedAt = now;
+    }
+
+    public long incrementPolicyRevision() {
+        if (policyRevision == Long.MAX_VALUE) throw new IllegalStateException("Policy revision overflow.");
+        return ++policyRevision;
     }
 }
