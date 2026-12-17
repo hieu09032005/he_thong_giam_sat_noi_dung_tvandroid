@@ -37,6 +37,7 @@ fun DeviceInfoScreen(
     modifier: Modifier = Modifier,
     firstRowFocus: FocusRequester = FocusRequester.Default,
     sidebarFocus: FocusRequester = FocusRequester.Default,
+    registrationStatus: String = "Not registered",
 ) {
     val rows = listOf(
         ("Manufacturer" to info.manufacturer) to ("CPU architecture" to info.supportedAbis.joinToString()),
@@ -47,7 +48,7 @@ fun DeviceInfoScreen(
         ("SDK version" to info.sdkVersion.toString()) to ("Available data partition storage" to formatBytes(info.availableDataStorageBytes)),
         ("Android TV mode" to if (info.isTelevisionMode) "Enabled" else "Disabled") to
             ("Application display dimensions" to "${info.displayWidthPx} × ${info.displayHeightPx} px"),
-        ("Agent ID" to agentId) to ("Registration Status" to REGISTRATION_STATUS),
+        ("Agent ID" to agentId) to ("Registration Status" to registrationStatus),
     )
 
     Column(

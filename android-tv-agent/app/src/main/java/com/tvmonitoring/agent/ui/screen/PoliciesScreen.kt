@@ -73,7 +73,7 @@ internal fun PoliciesScreen(
         Text("Policies", style = MaterialTheme.typography.headlineSmall)
         error?.let { Text(it) }
         if (editing != null) {
-            val existing = remember(editing) { snapshot?.policies?.find { it.packageName == editing } }
+            val existing = remember(editing) { snapshot?.sources?.find { it.packageName == editing && it.source == "LOCAL" } }
             PolicyEditor(
                 name = inventory[editing]?.displayName ?: editing,
                 app = inventory[editing],
@@ -120,6 +120,7 @@ internal fun PoliciesScreen(
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(snapshot?.policies.orEmpty(), key = { it.packageName }) { policy ->
                     val metadata = inventory[policy.packageName]
+                    val rules = snapshot?.sources.orEmpty().filter { it.packageName == policy.packageName }
                     val used = snapshot?.recorded?.get(policy.packageName)?.totalForegroundMillis
                     val remaining = used?.let { recorded ->
                         policy.dailyLimitMillis?.let { (it - recorded).coerceAtLeast(0) }
@@ -133,6 +134,12 @@ internal fun PoliciesScreen(
                             metadata?.displayName ?: policy.packageName,
                             listOf(
                                 null to if (policy.isEnabled) "Enabled" else "Disabled",
+                                "Source" to if (rules.size > 1) "Local + Backend (active: ${policy.source})" else when (policy.source) {
+                                    PolicySource.REMOTE.name -> "Backend remote"
+                                    PolicySource.BOTH.name -> "Legacy combined rule: review local settings"
+                                    else -> "Local"
+                                },
+                                "Version" to policy.revision.toString(),
                                 "Type" to if (policy.policyType == PolicyType.DAILY_TIME_LIMIT.name) "Daily Time Limit" else "Always Restricted",
                                 "Daily limit" to (policy.dailyLimitMillis?.let(::formatUsageDuration) ?: "Not applicable"),
                                 "Recorded today" to used?.let(::formatUsageDuration),
@@ -143,7 +150,11 @@ internal fun PoliciesScreen(
                                 null to "Recorded coverage may be incomplete.",
                             ), Modifier.weight(1f).then(left),
                         )
-                        ApplicationAction("Edit", { editingPackage = policy.packageName })
+                        if (rules.any { it.source == "LOCAL" }) {
+                            ApplicationAction("Edit local", { editingPackage = policy.packageName })
+                        } else {
+                            Text("Managed by Backend", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

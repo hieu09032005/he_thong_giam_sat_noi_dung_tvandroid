@@ -53,6 +53,28 @@ class MonitoringMysqlTest {
     }
 
     @Test
+    void utcFieldsRoundTripWithoutMovingAgentDay() throws Exception {
+        String parent = token("utc-" + UUID.randomUUID() + "@example.test");
+        String code = text(call("POST", "/api/v1/pairing/codes", parent, null, 201), "pairingCode");
+        JsonNode pair = call("POST", "/api/v1/devices/pair", null,
+                Map.of("pairingCode", code, "agentId", UUID.randomUUID().toString(), "deviceName", "UTC TV"), 201);
+        long id = pair.get("deviceId").asLong();
+        String instant = "2026-12-17T18:00:00.123456Z";
+        String day = "2026-12-18";
+        call("POST", "/api/v1/devices/me/sync", text(pair, "deviceToken"), Map.of("dailyUsage",
+                java.util.List.of(Map.of("packageName", "com.example.utc", "usageDate", day,
+                        "totalForegroundMillis", 1200, "launchCount", 1, "lastUsedAt", instant,
+                        "sourceUpdatedAt", instant))), 200);
+        assertEquals("2026-12-17 18:00:00.123456", jdbc.queryForObject(
+                "SELECT CAST(last_used_at AS CHAR) FROM daily_app_usage WHERE device_id=?", String.class, id));
+        assertEquals("+00:00", jdbc.queryForObject("SELECT @@session.time_zone", String.class));
+        JsonNode row = call("GET", "/api/v1/devices/" + id + "/usage?from=" + day + "&to=" + day,
+                parent, null, 200).get("items").get(0);
+        assertEquals(day, text(row, "usageDate"));
+        assertEquals(instant, text(row, "lastUsedAt"));
+    }
+
+    @Test
     void syncIsIdempotentOrderedOwnedAndLifecycleSafe() throws Exception {
         String first = token("first-" + UUID.randomUUID() + "@example.test");
         String second = token("second-" + UUID.randomUUID() + "@example.test");

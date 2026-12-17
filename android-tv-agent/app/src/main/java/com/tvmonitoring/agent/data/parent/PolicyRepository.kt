@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 
 internal data class PolicySnapshot(
     val day: String, val policies: List<AppPolicy>, val recorded: Map<String, DailyAppUsage>,
+    val sources: List<AppPolicy> = policies,
 )
 internal sealed interface PolicyState {
     data object Loading : PolicyState
@@ -53,8 +54,8 @@ internal class PolicyRepository(
         .flatMapLatest { date ->
             flow<PolicySnapshot?> {
                 val db = database()
-                emitAll(combine(db.policies().observe(), db.usage().observe(date, date)) { policies, rows ->
-                    PolicySnapshot(date, policies, rows.associateBy { it.packageName })
+                emitAll(combine(db.policies().observeSources(), db.usage().observe(date, date)) { policies, rows ->
+                    PolicySnapshot(date, effectivePolicies(policies), rows.associateBy { it.packageName }, policies)
                 })
             }.catch { emit(null) }
         }.flowOn(Dispatchers.IO)
@@ -71,6 +72,7 @@ internal class PolicyRepository(
     }.flowOn(Dispatchers.IO)
 
     fun updateDay() { day.value = LocalDate.now().toString() }
+    fun protectedApps() = protectedPackages(context)
     fun refresh() { updateDay(); refreshes.update { it + 1 } }
 
     val enforcementPolicies: Flow<List<AppPolicy>?> = refreshes.flatMapLatest {
@@ -135,7 +137,9 @@ internal class PolicyRepository(
             try {
                 withContext(Dispatchers.IO) {
                     currentCoroutineContext().ensureActive()
-                    database().policies().recordCurrent(entries, stillRunning)
+                    database().policies().recordCurrent(
+                        entries, stillRunning,
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -156,6 +160,7 @@ internal fun violationsFor(
             if (!policy.isEnabled) continue
             val row = snapshot.recorded[policy.packageName]
             val used = row?.totalForegroundMillis ?: 0
+            val owner = policy.pairingGeneration
             val earliest = maxOf(start, policy.updatedAt)
             when (evaluatePolicy(policy, used, incomplete = true)) {
                 Evaluation.LIMIT_REACHED -> if ((row?.lastUsedAt ?: Long.MIN_VALUE) >= earliest) {
@@ -164,6 +169,7 @@ internal fun violationsFor(
                         violationType = "LIMIT_REACHED", usageDate = snapshot.day, usedMillis = used,
                         limitMillis = policy.dailyLimitMillis, detectedAt = now,
                         deduplicationKey = "limit:${policy.packageName}:${policy.revision}:${snapshot.day}",
+                        pairingGeneration = owner,
                     ))
                 }
                 Evaluation.RESTRICTED -> for (entry in monitoring.transitions) {
@@ -176,6 +182,7 @@ internal fun violationsFor(
                         violationType = "RESTRICTED", usageDate = observedDay, usedMillis = used,
                         limitMillis = null, detectedAt = now,
                         deduplicationKey = "restricted:${policy.packageName}:${policy.revision}:${entry.eventTimestamp}",
+                        pairingGeneration = owner,
                     ))
                 }
                 else -> Unit

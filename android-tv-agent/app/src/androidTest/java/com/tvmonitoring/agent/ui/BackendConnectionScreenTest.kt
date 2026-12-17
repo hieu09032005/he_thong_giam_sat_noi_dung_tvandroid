@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tvmonitoring.agent.data.backend.BackendConnection
+import com.tvmonitoring.agent.MonitoringDependencies
 import com.tvmonitoring.agent.data.backend.BackendNetwork
 import com.tvmonitoring.agent.data.backend.BackendUrlPolicy
 import com.tvmonitoring.agent.data.backend.BackendUrlStorage
@@ -42,7 +43,10 @@ class BackendConnectionScreenTest {
         val sidebar = FocusRequester()
         try {
             compose.setContent {
-                TVMonitoringAgentTheme { BackendConnectionScreen(connection, network, first, sidebar) }
+                TVMonitoringAgentTheme {
+                    BackendConnectionScreen(connection, network, MonitoringDependencies.get(context).backendSync(),
+                        android.os.Build.MODEL, first, sidebar)
+                }
             }
             compose.waitUntil { !connection.state.value.loading }
             compose.onNodeWithText("Test Connection").assertIsNotEnabled()

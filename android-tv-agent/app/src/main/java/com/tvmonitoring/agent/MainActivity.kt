@@ -90,6 +90,11 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        monitoring.backendSync().stopPeriodic()
+        super.onDestroy()
+    }
+
     override fun onUserInteraction() {
         super.onUserInteraction()
         parentSession.touch()
@@ -203,6 +208,7 @@ class MainActivity : ComponentActivity() {
         monitoring.policies.updateDay()
         refreshUsageAccess()
         refreshAccessibility()
+        monitoring.backendSync().startWhileMonitoring { monitoring.sessions.state.value.active }
     }
 
     private fun refreshAccessibility() {
@@ -277,6 +283,7 @@ class MainActivity : ComponentActivity() {
         handleStopRequest(intent)
         val provider = DeviceInfoProvider(this)
         val applications = InstalledAppRepository(PackageManagerInstalledAppProvider(packageManager))
+        monitoring.setApplicationState { applications.state.value }
         val appIcons = AppIconProvider(packageManager)
         val refreshApplications: () -> Unit = { lifecycleScope.launch { applications.refresh() } }
         refreshApplications()
@@ -351,6 +358,8 @@ class MainActivity : ComponentActivity() {
                             appLockState = appLockState,
                             backendConnection = monitoring::backend,
                             backendNetwork = { monitoring.backendNetwork },
+                            backendSync = monitoring::backendSync,
+                            deviceName = info.model,
                         )
                     }
                 }

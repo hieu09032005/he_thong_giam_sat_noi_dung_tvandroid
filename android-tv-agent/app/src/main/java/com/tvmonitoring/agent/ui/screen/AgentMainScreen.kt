@@ -24,6 +24,7 @@ import com.tvmonitoring.agent.data.applock.AccessibilityAccess
 import com.tvmonitoring.agent.data.applock.AppLockState
 import com.tvmonitoring.agent.data.backend.BackendConnection
 import com.tvmonitoring.agent.data.backend.BackendNetwork
+import com.tvmonitoring.agent.data.backend.BackendSyncCoordinator
 import com.tvmonitoring.agent.data.model.UsageAccessStatus
 import com.tvmonitoring.agent.data.model.ApplicationsUiState
 import com.tvmonitoring.agent.data.model.DeviceInfo
@@ -36,8 +37,6 @@ import com.tvmonitoring.agent.data.parent.PolicyRepository
 import com.tvmonitoring.agent.data.parent.PolicyState
 import com.tvmonitoring.agent.ui.component.AgentSidebar
 import com.tvmonitoring.agent.ui.navigation.AgentDestination
-
-internal const val REGISTRATION_STATUS = "Not registered"
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -68,6 +67,8 @@ internal fun AgentMainScreen(
     appLockState: AppLockState,
     backendConnection: () -> BackendConnection,
     backendNetwork: () -> BackendNetwork,
+    backendSync: () -> BackendSyncCoordinator,
+    deviceName: String,
 ) {
     val agentId = identityResult?.getOrNull()?.agentId
         ?: if (identityResult == null) "Loading…" else "Unavailable"
@@ -79,6 +80,7 @@ internal fun AgentMainScreen(
     }
     val monitoring = monitoringState.withAppMetadata(inventory)
     val policyState by policyRepository.state.collectAsState(PolicyState.Loading)
+    val backendSyncState by backendSync().state.collectAsState()
 
     LaunchedEffect(Unit) {
         selectedSidebarFocus.requestFocus()
@@ -120,6 +122,7 @@ internal fun AgentMainScreen(
                     monitoring = monitoring,
                     statistics = statisticsState,
                     policies = policyState,
+                    backendSync = backendSyncState,
                     mostUsedAppName = (statisticsState as? UsageStatisticsState.Ready)
                         ?.today?.mostUsed?.packageName?.let { inventory[it]?.appName ?: it },
                     firstCardFocus = contentFocus,
@@ -129,6 +132,7 @@ internal fun AgentMainScreen(
                 AgentDestination.DeviceInfo -> DeviceInfoScreen(
                     info = info,
                     agentId = agentId,
+                    registrationStatus = backendSyncState.registration,
                     modifier = contentModifier,
                     firstRowFocus = contentFocus,
                     sidebarFocus = selectedSidebarFocus,
@@ -192,7 +196,8 @@ internal fun AgentMainScreen(
                     incompleteStatistics, inventory, contentFocus, selectedSidebarFocus, contentModifier,
                 )
                 AgentDestination.BackendConnection -> BackendConnectionScreen(
-                    backendConnection(), backendNetwork(), contentFocus, selectedSidebarFocus, contentModifier,
+                    backendConnection(), backendNetwork(), backendSync(), deviceName,
+                    contentFocus, selectedSidebarFocus, contentModifier,
                 )
             }
         }
