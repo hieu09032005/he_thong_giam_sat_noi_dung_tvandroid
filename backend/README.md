@@ -244,6 +244,43 @@ Gửi lại `$sync` phải giữ nguyên usage totals. Sau đó gửi một requ
 
 Monitoring rows vẫn tham chiếu device ID cũ sau unpair. Pair lại tạo device ID mới và không chuyển lịch sử theo `agent_id`. BE03 không cung cấp API xem historical device đã unpair. Agent integration và offline upload queue chưa thuộc phạm vi BE03.
 
+## BE04 – Remote Policy Management
+
+BE04 thêm Flyway `V3__remote_policy_management.sql`; không sửa V1/V2. Migration thêm `devices.policy_revision`, bảng `app_policies` (soft-delete, per-package `version`, tối đa 500 policy đang active) và `policy_violations` (evidence bất biến, unique theo `(device_id,event_id)`). MySQL dùng `utf8mb4`; Agent không kết nối trực tiếp MySQL.
+
+### Parent policy APIs
+
+Các endpoint dưới đây yêu cầu Parent JWT và chỉ hoạt động với thiết bị đang paired thuộc parent:
+
+| Method và đường dẫn | Ghi chú |
+|---|---|
+| `GET /api/v1/devices/{id}/policies?page=0&size=50` | Danh sách policy active, có `policyRevision` |
+| `POST /api/v1/devices/{id}/policies` | Tạo `DAILY_TIME_LIMIT` (1–1440 phút) hoặc `ALWAYS_RESTRICTED`; package phải xuất hiện trong inventory mới nhất |
+| `GET /api/v1/devices/{id}/policies/{policyId}` | Đọc policy |
+| `PUT /api/v1/devices/{id}/policies/{policyId}` | Cập nhật với `expectedVersion`; stale version trả 409; no-op không tăng revision |
+| `DELETE /api/v1/devices/{id}/policies/{policyId}` | Soft-delete, trả 204 |
+| `GET /api/v1/devices/{id}/violations?from=YYYY-MM-DD&to=YYYY-MM-DD` | Date range inclusive tối đa 31 ngày, filter package/type, pagination tối đa 100 |
+
+Không cho phép policy trên package hệ thống/protected (`android`, Settings/SystemUI, permission controller và `com.tvmonitoring.agent`). Device Token bị từ chối trên Parent APIs; cross-account và unpaired device trả 404.
+
+### Agent synchronization
+
+`POST /api/v1/devices/me/sync` vẫn dùng Device Token. Có thể gửi riêng `knownPolicyRevision` để lấy policy mà không cần monitoring section. Nếu revision khác (kể cả thấp hơn hoặc cao hơn), response trả `policiesChanged=true` và full active policy list; nếu giống nhau, `policies` là `null`. Policy response `version` là revision per-package mà Agent dùng khi tạo violation.
+
+Violation snapshot giữ nguyên đơn vị Android Agent: `usedMillis`, `limitMillis`, `detectedAt` (epoch millis), `usageDate` (Agent-local date), `policyRevision` (policy version) và `deduplicationKey`. Backend xác thực `limitMillis` là bội số phút 60,000–86,400,000 rồi lưu `daily_limit_minutes`. Gửi lại cùng event id và payload là idempotent; cùng event id nhưng payload khác trả 409. Violation vẫn được lưu khi policy đã bị xóa hoặc không còn tìm thấy lịch sử, để bảo toàn evidence.
+
+Mỗi sync khóa pessimistic row `devices`; do đó policy mutation, sync đồng thời và unpair được serialize trên cùng thiết bị. Unique constraint của MySQL chống duplicate event. Không triển khai polling, push, WebSocket, backend scheduler hay BE05.
+
+### BE04 test fixture
+
+Automated tests dùng MySQL 8.0.45 fixture cô lập trên cổng 3307 (`BE04_TEST_DB_URL`, `BE04_PRESERVE_DB_URL`), không dùng schema `tvmonitoring` chính thức và không thay đổi MySQL80/3306. Chạy toàn bộ test với JDK 25:
+
+```powershell
+.\mvnw.cmd -B -ntp clean verify
+```
+
+Trong môi trường không bootstrap được Maven Wrapper, có thể dùng Maven 3.9.12 cài sẵn với `-Dmaven.repo.local=C:\Users\DELL\.m2\repository`; kết quả cần ghi rõ là đường chạy thay thế.
+
 ## Lỗi thường gặp
 
 | Triệu chứng | Kiểm tra |

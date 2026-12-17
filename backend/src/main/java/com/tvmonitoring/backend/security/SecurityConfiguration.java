@@ -58,7 +58,13 @@ public class SecurityConfiguration {
             PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/info"),
             PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/applications"),
             PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/usage"),
-            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/usage/summary"));
+            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/usage/summary"),
+            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/policies"),
+            PATH.matcher(HttpMethod.POST, "/api/v1/devices/{id:[0-9]+}/policies"),
+            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/policies/{policyId:[0-9]+}"),
+            PATH.matcher(HttpMethod.PUT, "/api/v1/devices/{id:[0-9]+}/policies/{policyId:[0-9]+}"),
+            PATH.matcher(HttpMethod.DELETE, "/api/v1/devices/{id:[0-9]+}/policies/{policyId:[0-9]+}"),
+            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/violations"));
 
     public record DevicePrincipal(long id, long tokenId) {}
 

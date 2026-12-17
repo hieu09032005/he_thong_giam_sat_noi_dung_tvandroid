@@ -10,6 +10,7 @@ import com.tvmonitoring.backend.dto.MonitoringPayloads.DeviceInfoResponse;
 import com.tvmonitoring.backend.dto.MonitoringPayloads.DeviceInfoSnapshot;
 import com.tvmonitoring.backend.dto.MonitoringPayloads.SyncRequest;
 import com.tvmonitoring.backend.dto.MonitoringPayloads.SyncResponse;
+import com.tvmonitoring.backend.dto.PolicyPayloads.PolicySyncResponse;
 import com.tvmonitoring.backend.dto.MonitoringPayloads.UsagePage;
 import com.tvmonitoring.backend.dto.MonitoringPayloads.UsageResponse;
 import com.tvmonitoring.backend.dto.MonitoringPayloads.UsageSummaryItem;
@@ -53,14 +54,17 @@ public class MonitoringService {
     private final DeviceApplicationRepository applications;
     private final DailyAppUsageRepository usage;
     private final Clock clock;
+    private final PolicyService policies;
 
     public MonitoringService(DeviceRepository devices, DeviceTokenRepository tokens,
-            DeviceApplicationRepository applications, DailyAppUsageRepository usage, Clock clock) {
+            DeviceApplicationRepository applications, DailyAppUsageRepository usage, Clock clock,
+            PolicyService policies) {
         this.devices = devices;
         this.tokens = tokens;
         this.applications = applications;
         this.usage = usage;
         this.clock = clock;
+        this.policies = policies;
     }
 
     @Transactional
@@ -79,7 +83,10 @@ public class MonitoringService {
             applyUsage(device, request.dailyUsage(), now);
         }
         device.seen(now);
-        return new SyncResponse("SYNCED", device.id(), now.toInstant(ZoneOffset.UTC));
+        PolicySyncResponse policySync = policies.synchronize(device, request.knownPolicyRevision(),
+                request.policyViolations(), now);
+        return new SyncResponse("SYNCED", device.id(), now.toInstant(ZoneOffset.UTC),
+                policySync.policyRevision(), policySync.policiesChanged(), policySync.policies());
     }
 
     @Transactional(readOnly = true)

@@ -21,12 +21,25 @@ public final class MonitoringPayloads {
     public record SyncRequest(
             @Valid DeviceInfoSnapshot deviceInfo,
             @Valid ApplicationInventory applicationInventory,
-            @Size(max = 500) List<@Valid DailyUsageSnapshot> dailyUsage) {
+            @Size(max = 500) List<@Valid DailyUsageSnapshot> dailyUsage,
+            @PositiveOrZero Long knownPolicyRevision,
+            @Size(max = 100) List<@Valid PolicyViolationSnapshot> policyViolations) {
         @AssertTrue(message = "At least one synchronization section is required")
         public boolean hasSection() {
-            return deviceInfo != null || applicationInventory != null || dailyUsage != null;
+            return deviceInfo != null || applicationInventory != null || dailyUsage != null
+                    || knownPolicyRevision != null || policyViolations != null;
         }
     }
+
+    public record PolicyViolationSnapshot(
+            @NotBlank @Size(max = 255) String deduplicationKey,
+            @NotBlank @Size(max = 255) @Pattern(regexp = PACKAGE) String packageName,
+            @PositiveOrZero Long policyRevision,
+            @NotBlank @Size(max = 32) String violationType,
+            @NotNull LocalDate usageDate,
+            @NotNull @PositiveOrZero @Max(9_223_372_036_854_775_000L) Long usedMillis,
+            @PositiveOrZero @Max(86_400_000L) Long limitMillis,
+            @NotNull @PositiveOrZero Long detectedAt) {}
 
     public record DeviceInfoSnapshot(
             @NotNull Instant capturedAt,
@@ -71,7 +84,8 @@ public final class MonitoringPayloads {
             Instant lastUsedAt,
             @NotNull Instant sourceUpdatedAt) {}
 
-    public record SyncResponse(String status, long deviceId, Instant serverTime) {}
+    public record SyncResponse(String status, long deviceId, Instant serverTime, long policyRevision,
+            boolean policiesChanged, List<com.tvmonitoring.backend.dto.PolicyPayloads.PolicyResponse> policies) {}
 
     public record DeviceInfoResponse(long deviceId, String deviceName, String agentId,
             String manufacturer, String brand, String model, String deviceCodeName,

@@ -18,4 +18,5 @@ public interface DeviceApplicationRepository extends JpaRepository<DeviceApplica
     Page<DeviceApplication> findByDeviceIdAndPresentTrueOrderByAppNameAscPackageNameAsc(long deviceId, Pageable pageable);
     Page<DeviceApplication> findByDeviceIdOrderByAppNameAscPackageNameAsc(long deviceId, Pageable pageable);
     List<DeviceApplication> findAllByDeviceId(long deviceId);
+    boolean existsByDeviceIdAndPackageNameAndPresentTrue(long deviceId, String packageName);
 }
