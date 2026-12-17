@@ -1,5 +1,6 @@
 package com.tvmonitoring.backend.controller;
 
+import com.tvmonitoring.backend.security.RequestBodyTooLargeException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -23,10 +24,30 @@ public class ApiErrors {
         return response.body(new ErrorBody(problem.code(), problem.getMessage()));
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
-            MethodArgumentTypeMismatchException.class})
+    @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ErrorBody> invalid() {
         return ResponseEntity.badRequest().body(new ErrorBody("invalid_request", "Request fields are invalid."));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ErrorBody> unreadable(HttpMessageNotReadableException exception) {
+        if (contains(exception, RequestBodyTooLargeException.class)) {
+            return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+                    .body(new ErrorBody("request_too_large", "Request body is too large."));
+        }
+        return ResponseEntity.badRequest().body(new ErrorBody("invalid_request", "Request fields are invalid."));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ErrorBody> typeMismatch() {
+        return ResponseEntity.badRequest().body(new ErrorBody("invalid_request", "Request fields are invalid."));
+    }
+
+    private static boolean contains(Throwable error, Class<? extends Throwable> type) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (type.isInstance(current)) return true;
+        }
+        return false;
     }
 
     @ExceptionHandler(DataAccessException.class)

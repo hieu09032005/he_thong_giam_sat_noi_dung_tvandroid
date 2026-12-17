@@ -3,10 +3,19 @@ package com.tvmonitoring.backend.security;
 import com.tvmonitoring.backend.repository.DeviceTokenRepository;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -33,17 +42,23 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Configuration
 @EnableConfigurationProperties(SecurityProperties.class)
 public class SecurityConfiguration {
+    private static final long MAX_REQUEST_BYTES = 512 * 1024;
     private static final PathPatternRequestMatcher.Builder PATH = PathPatternRequestMatcher.withDefaults();
     private static final RequestMatcher REGISTER = PATH.matcher(HttpMethod.POST, "/api/v1/auth/register");
     private static final RequestMatcher LOGIN = PATH.matcher(HttpMethod.POST, "/api/v1/auth/login");
     private static final RequestMatcher PAIR = PATH.matcher(HttpMethod.POST, "/api/v1/devices/pair");
     private static final RequestMatcher CODE = PATH.matcher(HttpMethod.POST, "/api/v1/pairing/codes");
     private static final RequestMatcher DEVICE = PATH.matcher(HttpMethod.GET, "/api/v1/devices/me");
+    private static final RequestMatcher DEVICE_SYNC = PATH.matcher(HttpMethod.POST, "/api/v1/devices/me/sync");
     private static final RequestMatcher PARENT = new OrRequestMatcher(CODE,
             PATH.matcher(HttpMethod.GET, "/api/v1/auth/me"),
             PATH.matcher(HttpMethod.GET, "/api/v1/devices"),
             PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}"),
-            PATH.matcher(HttpMethod.DELETE, "/api/v1/devices/{id:[0-9]+}"));
+            PATH.matcher(HttpMethod.DELETE, "/api/v1/devices/{id:[0-9]+}"),
+            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/info"),
+            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/applications"),
+            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/usage"),
+            PATH.matcher(HttpMethod.GET, "/api/v1/devices/{id:[0-9]+}/usage/summary"));
 
     public record DevicePrincipal(long id, long tokenId) {}
 
@@ -73,7 +88,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(routes -> routes
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(PATH.matcher(HttpMethod.GET, "/api/v1/health"), REGISTER, LOGIN, PAIR).permitAll()
-                        .requestMatchers(DEVICE).hasRole("DEVICE")
+                        .requestMatchers(DEVICE, DEVICE_SYNC).hasRole("DEVICE")
                         .requestMatchers(PARENT).hasRole("PARENT")
                         .anyRequest().denyAll())
                 .addFilterBefore(new ApiFilter(jwt, credentials, tokens, limits), AnonymousAuthenticationFilter.class)
@@ -98,12 +113,16 @@ public class SecurityConfiguration {
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
+            if (request.getContentLengthLong() > MAX_REQUEST_BYTES) {
+                error(response, 413, "request_too_large", "Request body is too large.");
+                return;
+            }
             String subject = request.getRemoteAddr();
             Limit limit = publicLimit(request);
             try {
-                if (DEVICE.matches(request) || PARENT.matches(request)) {
+                if (DEVICE.matches(request) || DEVICE_SYNC.matches(request) || PARENT.matches(request)) {
                     String token = bearer(request);
-                    if (DEVICE.matches(request)) {
+                    if (DEVICE.matches(request) || DEVICE_SYNC.matches(request)) {
                         if (token == null || !DeviceCredentials.isDeviceToken(token)) {
                             unauthorized(response);
                             return;
@@ -140,7 +159,12 @@ public class SecurityConfiguration {
                 error(response, 429, "rate_limited", "Too many requests. Try again later.");
                 return;
             }
-            chain.doFilter(request, response);
+            try {
+                chain.doFilter(LimitedBodyRequest.capture(request, MAX_REQUEST_BYTES), response);
+            } catch (RequestBodyTooLargeException tooLarge) {
+                if (response.isCommitted()) throw tooLarge;
+                error(response, 413, "request_too_large", "Request body is too large.");
+            }
         }
 
         private static Limit publicLimit(HttpServletRequest request) {
@@ -166,6 +190,90 @@ public class SecurityConfiguration {
             context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                     principal, null, List.of(new SimpleGrantedAuthority(role))));
             SecurityContextHolder.setContext(context);
+        }
+    }
+
+    private static final class LimitedBodyRequest extends HttpServletRequestWrapper {
+        private final byte[] body;
+        private ServletInputStream input;
+        private BufferedReader reader;
+
+        private LimitedBodyRequest(HttpServletRequest request, byte[] body) {
+            super(request);
+            this.body = body;
+        }
+
+        private static LimitedBodyRequest capture(HttpServletRequest request, long limit) throws IOException {
+            try (var input = request.getInputStream()) {
+                long declared = request.getContentLengthLong();
+                int initial = declared > 0 && declared <= limit ? (int) declared : 0;
+                var body = new ByteArrayOutputStream(initial);
+                byte[] buffer = new byte[8192];
+                long total = 0;
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    total += read;
+                    if (total > limit) throw new RequestBodyTooLargeException();
+                    body.write(buffer, 0, read);
+                }
+                return new LimitedBodyRequest(request, body.toByteArray());
+            }
+        }
+
+        @Override
+        public ServletInputStream getInputStream() throws IOException {
+            if (input == null) input = new CachedBodyInputStream(body);
+            return input;
+        }
+
+        @Override
+        public BufferedReader getReader() throws IOException {
+            if (reader == null) {
+                Charset charset = getCharacterEncoding() == null
+                        ? StandardCharsets.UTF_8 : Charset.forName(getCharacterEncoding());
+                reader = new BufferedReader(new InputStreamReader(getInputStream(), charset));
+            }
+            return reader;
+        }
+    }
+
+    private static final class CachedBodyInputStream extends ServletInputStream {
+        private final ByteArrayInputStream delegate;
+
+        private CachedBodyInputStream(byte[] body) { delegate = new ByteArrayInputStream(body); }
+
+        @Override
+        public int read() throws IOException {
+            return delegate.read();
+        }
+
+        @Override
+        public int read(byte[] bytes, int offset, int length) throws IOException {
+            return delegate.read(bytes, offset, length);
+        }
+
+        @Override
+        public long skip(long length) throws IOException {
+            return delegate.skip(length);
+        }
+
+        @Override
+        public int available() { return delegate.available(); }
+
+        @Override
+        public void close() { }
+
+        @Override
+        public boolean isFinished() { return delegate.available() == 0; }
+
+        @Override
+        public boolean isReady() { return true; }
+
+        @Override
+        public void setReadListener(ReadListener listener) {
+            if (listener == null) return;
+            try { listener.onAllDataRead(); }
+            catch (IOException failure) { listener.onError(failure); }
         }
     }
 
