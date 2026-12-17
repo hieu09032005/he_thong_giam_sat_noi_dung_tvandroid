@@ -1,4 +1,4 @@
-# TVMonitoring Backend · BE02
+# TVMonitoring Backend · BE03
 
 Yêu cầu môi trường gồm JDK 25, MySQL Server 8.0 và hai cổng TCP 8080 (Backend), 3306 (MySQL). Project dùng Spring Boot 4.0.10 và Maven Wrapper 3.9.12. Lần chạy Wrapper đầu tiên cần tải Maven và dependency từ Maven Central.
 
@@ -127,6 +127,122 @@ Assert-HttpFailure 404 { Invoke-RestMethod -Method Delete $deviceUrl -Headers $o
 Invoke-RestMethod -Method Delete $deviceUrl -Headers $firstHeaders
 Assert-HttpFailure 401 { Invoke-RestMethod "$api/devices/me" -Headers $deviceHeaders }
 ```
+
+## BE03 Monitoring Data
+
+BE03 thêm migration `V2__monitoring_data.sql`. Migration này chỉ mở rộng `devices` bằng các trường thông tin thiết bị nullable, đồng thời tạo `device_applications` và `daily_app_usage`. Migration V1 không bị sửa và dữ liệu BE02, `flyway_schema_history`, pairing, unpairing được giữ nguyên. Hibernate tiếp tục chạy với `ddl-auto=validate`.
+
+Agent hiện cung cấp `DeviceInfo` gồm `manufacturer`, `brand`, `model`, `deviceCodeName`, `androidVersion`, `sdkVersion`, `supportedAbis`, `availableProcessors`, bốn trường RAM/storage dạng bytes, `displayWidthPx`, `displayHeightPx` và `isTelevisionMode`. Contract Backend dùng tên `sdkInt`, `screenWidth`, `screenHeight` cho ba trường tương ứng. `agent_version` không được thêm vì Agent hiện không cung cấp trường này. Các trường nullable được giữ nullable. `supportedAbis` được lưu dạng chuỗi phân tách bằng dấu phẩy.
+
+Inventory dùng đúng tập ứng dụng mà Module 04 thu thập từ `CATEGORY_LEANBACK_LAUNCHER` và `CATEGORY_LAUNCHER`. Đây là tập ứng dụng launchable nhìn thấy được từ Agent, không phải danh sách toàn bộ package đã cài. `isSystemApp` phản ánh hợp nhất cờ system và updated-system, còn `isUpdatedSystemApp`, `isEnabled`, `hasTvLauncher` và `hasStandardLauncher` được giữ riêng. `firstInstallAt` và `lastUpdateAt` là epoch-millis của Android và được lưu thành UTC `DATETIME(6)`.
+
+Module 07 dùng cumulative counters theo một package và một `usageDate` của timezone Agent. Backend lưu nguyên `usageDate` dạng `DATE`, không tính lại theo timezone Backend. `totalForegroundMillis` là milliseconds quan sát được và `launchCount` là số lần launch quan sát được. Các giá trị này không được mô tả là screen time chính xác.
+
+### Synchronization contract
+
+`POST /api/v1/devices/me/sync` yêu cầu Device Token và chỉ nhận danh tính từ token đang hoạt động. `deviceInfo`, `applicationInventory` và `dailyUsage` đều độc lập và có thể bỏ qua từng phần. Request phải chứa ít nhất một phần, trong đó inventory rỗng vẫn là một snapshot hợp lệ.
+
+```json
+{
+  "deviceInfo": {
+    "capturedAt": "2026-12-17T08:00:00Z",
+    "manufacturer": "Google",
+    "brand": "Google",
+    "model": "Android TV",
+    "deviceCodeName": "generic",
+    "androidVersion": "16",
+    "sdkInt": 36,
+    "supportedAbis": ["x86_64"],
+    "availableProcessors": 4,
+    "totalRamBytes": 2147483648,
+    "availableRamBytes": 1073741824,
+    "totalStorageBytes": 17179869184,
+    "availableStorageBytes": 8589934592,
+    "screenWidth": 1920,
+    "screenHeight": 1080,
+    "isTelevisionMode": true
+  },
+  "applicationInventory": {
+    "capturedAt": "2026-12-17T08:00:00Z",
+    "applications": [{
+      "packageName": "com.example.tv",
+      "appName": "Example TV",
+      "versionName": "1.0",
+      "versionCode": 1,
+      "isSystemApp": false,
+      "isUpdatedSystemApp": false,
+      "isEnabled": true,
+      "firstInstallAt": 1765958400000,
+      "lastUpdateAt": 1765958400000,
+      "hasTvLauncher": true,
+      "hasStandardLauncher": false
+    }]
+  },
+  "dailyUsage": [{
+    "packageName": "com.example.tv",
+    "usageDate": "2026-12-17",
+    "totalForegroundMillis": 3600000,
+    "launchCount": 5,
+    "lastUsedAt": "2026-12-17T07:55:00Z",
+    "sourceUpdatedAt": "2026-12-17T08:00:00Z"
+  }]
+}
+```
+
+Thành công trả HTTP 200 với `{"status":"SYNCED","deviceId":2,"serverTime":"..."}`. Server cập nhật `last_seen_at` sau khi tất cả phần được chấp nhận trong cùng transaction. Phần bị bỏ qua vì cũ không thay đổi dữ liệu hiện tại, nhưng request hợp lệ vẫn cập nhật last seen.
+
+Device information và inventory chỉ được áp dụng khi `capturedAt` mới hơn snapshot đã lưu. Snapshot trùng timestamp được coi là duplicate và bỏ qua theo quy tắc deterministic. Inventory mới đánh dấu các row đã quan sát nhưng không còn xuất hiện thành `is_present=false`, sau đó lần xuất hiện lại đặt thành `true`. Trạng thái false chỉ có nghĩa là không xuất hiện trong inventory gần nhất, không khẳng định package đã bị gỡ.
+
+Daily usage upsert theo `(device_id, package_name, usage_date)`. `sourceUpdatedAt` cũ bị bỏ qua. Với timestamp mới hơn, duration hoặc launch count thấp hơn dữ liệu đã nhận sẽ bị bỏ qua để bảo vệ cumulative snapshot. Giá trị mới bằng hoặc lớn hơn được lưu trực tiếp, không cộng dồn. Timestamp bằng nhau chỉ giữ giá trị lớn nhất và không làm tăng số liệu khi gửi lại request.
+
+Mỗi synchronization khóa row `devices` đang active bằng pessimistic write, kiểm tra lại Device Token trong transaction rồi mới ghi. Unpair cũng khóa cùng row, vì vậy token bị thu hồi không thể ghi sau khi unpair. Unique constraints của database bảo vệ insert đồng thời. Không dùng Redis, Kafka hoặc lock phân tán.
+
+### Parent monitoring APIs
+
+| Method và đường dẫn | Bearer | Ghi chú |
+|---|---|---|
+| `POST /api/v1/devices/me/sync` | Device Token | Đồng bộ một hoặc nhiều phần monitoring |
+| `GET /api/v1/devices/{id}/info` | Parent JWT | Thông tin thiết bị đã đồng bộ, các trường nullable trước lần sync đầu, 404 khi không thuộc parent |
+| `GET /api/v1/devices/{id}/applications` | Parent JWT | Mặc định chỉ row hiện diện, hỗ trợ `includeAbsent`, `page`, `size` |
+| `GET /api/v1/devices/{id}/usage` | Parent JWT | Bắt buộc `from`, `to`, hỗ trợ `packageName`, `page`, `size` |
+| `GET /api/v1/devices/{id}/usage/summary` | Parent JWT | Tổng theo package và most-used deterministic |
+
+Date range usage là inclusive và tối đa 31 ngày. Page size tối đa 100. Inventory và daily usage tối đa 500 row trong một synchronization. Package name phải có dạng Android package hợp lệ và dài tối đa 255 ký tự. Query chỉ đọc thiết bị đang paired và thuộc parent hiện tại. Cross-account và thiết bị đã unpair trả 404. Device Token không truy cập các API parent.
+
+API giới hạn request body có `Content-Length` ở mức 512 KiB. Các collection trong payload vẫn có giới hạn riêng để bảo vệ trường hợp request dùng chunked transfer.
+
+`usage` trả empty list khi không có row, không tạo zero-usage day. Tên ứng dụng lấy từ inventory nếu có, sau đó fallback về package name. Summary cộng theo package trong date range, dùng overflow-safe addition, tổng bằng zero và `mostUsedPackageName` bằng null khi không có dữ liệu.
+
+### Manual BE03 test sequence
+
+Sau khi khởi động Backend theo phần trên, chạy PowerShell với các biến `$api`, `$parentHeaders` và `$deviceHeaders` đã được tạo từ chuỗi BE02:
+
+```powershell
+$captured = '2026-12-17T08:00:00Z'
+$sync = @{
+  deviceInfo = @{ capturedAt = $captured; manufacturer = 'Google'; brand = 'Google'; model = 'Android TV';
+    deviceCodeName = 'generic'; androidVersion = '16'; sdkInt = 36; supportedAbis = @('x86_64');
+    availableProcessors = 4; totalRamBytes = 2147483648; availableRamBytes = 1073741824;
+    totalStorageBytes = 17179869184; availableStorageBytes = 8589934592; screenWidth = 1920;
+    screenHeight = 1080; isTelevisionMode = $true }
+  applicationInventory = @{ capturedAt = $captured; applications = @(@{
+    packageName = 'com.example.tv'; appName = 'Example TV'; versionName = '1.0'; versionCode = 1;
+    isSystemApp = $false; isUpdatedSystemApp = $false; isEnabled = $true; hasTvLauncher = $true;
+    hasStandardLauncher = $false }) }
+  dailyUsage = @(@{ packageName = 'com.example.tv'; usageDate = '2026-12-17';
+    totalForegroundMillis = 1200000; launchCount = 3; sourceUpdatedAt = $captured })
+} | ConvertTo-Json -Depth 8
+Invoke-RestMethod -Method Post "$api/devices/me/sync" -Headers $deviceHeaders -ContentType application/json -Body $sync
+Invoke-RestMethod -Method Post "$api/devices/me/sync" -Headers $deviceHeaders -ContentType application/json -Body $sync
+Invoke-RestMethod "$api/devices/$deviceId/info" -Headers $parentHeaders
+Invoke-RestMethod "$api/devices/$deviceId/applications" -Headers $parentHeaders
+Invoke-RestMethod "$api/devices/$deviceId/usage?from=2026-12-17&to=2026-12-17" -Headers $parentHeaders
+Invoke-RestMethod "$api/devices/$deviceId/usage/summary?from=2026-12-17&to=2026-12-17" -Headers $parentHeaders
+```
+
+Gửi lại `$sync` phải giữ nguyên usage totals. Sau đó gửi một request có `sourceUpdatedAt` cũ và counters nhỏ hơn để xác nhận dữ liệu mới hơn không bị ghi đè. Gửi snapshot mới với counters lớn hơn để xác nhận cumulative update. Kiểm tra parent khác nhận 404, unpair nhận 204, token cũ nhận 401 khi sync, rồi pair lại cùng Agent ID và xác nhận `deviceId` mới không đọc được monitoring data của pairing cũ.
+
+Monitoring rows vẫn tham chiếu device ID cũ sau unpair. Pair lại tạo device ID mới và không chuyển lịch sử theo `agent_id`. BE03 không cung cấp API xem historical device đã unpair. Agent integration và offline upload queue chưa thuộc phạm vi BE03.
 
 ## Lỗi thường gặp
 

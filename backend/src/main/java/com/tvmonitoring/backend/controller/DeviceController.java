@@ -3,6 +3,8 @@ package com.tvmonitoring.backend.controller;
 import com.tvmonitoring.backend.dto.DevicePayloads.DeviceProfile;
 import com.tvmonitoring.backend.dto.DevicePayloads.PairRequest;
 import com.tvmonitoring.backend.dto.DevicePayloads.PairResponse;
+import com.tvmonitoring.backend.dto.MonitoringPayloads.SyncRequest;
+import com.tvmonitoring.backend.dto.MonitoringPayloads.SyncResponse;
 import com.tvmonitoring.backend.security.SecurityConfiguration.DevicePrincipal;
 import com.tvmonitoring.backend.service.DeviceService;
 import com.tvmonitoring.backend.service.PairingService;
@@ -24,10 +26,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class DeviceController {
     private final DeviceService devices;
     private final PairingService pairing;
+    private final com.tvmonitoring.backend.service.MonitoringService monitoring;
 
-    public DeviceController(DeviceService devices, PairingService pairing) {
+    public DeviceController(DeviceService devices, PairingService pairing,
+            com.tvmonitoring.backend.service.MonitoringService monitoring) {
         this.devices = devices;
         this.pairing = pairing;
+        this.monitoring = monitoring;
     }
 
     @PostMapping("/pair")
@@ -39,6 +44,11 @@ public class DeviceController {
     @GetMapping("/me")
     DeviceProfile me(@AuthenticationPrincipal DevicePrincipal principal) {
         return devices.deviceMe(principal);
+    }
+
+    @PostMapping("/me/sync")
+    SyncResponse sync(@AuthenticationPrincipal DevicePrincipal principal, @Valid @RequestBody SyncRequest request) {
+        return monitoring.sync(principal, request);
     }
 
     @GetMapping
