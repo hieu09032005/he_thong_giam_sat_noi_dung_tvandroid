@@ -55,8 +55,9 @@ public class PolicyController {
 
     @DeleteMapping("/policies/{policyId:[0-9]+}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@AuthenticationPrincipal Long parentId, @PathVariable long id, @PathVariable long policyId) {
-        policies.delete(parentId, id, policyId);
+    void delete(@AuthenticationPrincipal Long parentId, @PathVariable long id, @PathVariable long policyId,
+            @RequestParam(required = false) Long expectedVersion) {
+        policies.delete(parentId, id, policyId, expectedVersion);
     }
 
     @GetMapping("/violations")

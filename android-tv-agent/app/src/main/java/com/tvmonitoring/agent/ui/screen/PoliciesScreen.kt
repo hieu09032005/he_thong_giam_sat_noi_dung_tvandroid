@@ -73,7 +73,7 @@ internal fun PoliciesScreen(
         Text("Policies", style = MaterialTheme.typography.headlineSmall)
         error?.let { Text(it) }
         if (editing != null) {
-            val existing = remember(editing) { snapshot?.sources?.find { it.packageName == editing && it.source == "LOCAL" } }
+            val existing = remember(editing) { snapshot?.policies?.find { it.packageName == editing } }
             PolicyEditor(
                 name = inventory[editing]?.displayName ?: editing,
                 app = inventory[editing],
@@ -121,6 +121,8 @@ internal fun PoliciesScreen(
                 items(snapshot?.policies.orEmpty(), key = { it.packageName }) { policy ->
                     val metadata = inventory[policy.packageName]
                     val rules = snapshot?.sources.orEmpty().filter { it.packageName == policy.packageName }
+                    val draft = rules.firstOrNull { it.mutationId != null }
+                    val server = rules.firstOrNull { it.source == "REMOTE" }
                     val used = snapshot?.recorded?.get(policy.packageName)?.totalForegroundMillis
                     val remaining = used?.let { recorded ->
                         policy.dailyLimitMillis?.let { (it - recorded).coerceAtLeast(0) }
@@ -134,10 +136,13 @@ internal fun PoliciesScreen(
                             metadata?.displayName ?: policy.packageName,
                             listOf(
                                 null to if (policy.isEnabled) "Enabled" else "Disabled",
-                                "Source" to if (rules.size > 1) "Local + Backend (active: ${policy.source})" else when (policy.source) {
-                                    PolicySource.REMOTE.name -> "Backend remote"
-                                    PolicySource.BOTH.name -> "Legacy combined rule: review local settings"
-                                    else -> "Local"
+                                "Sync" to when {
+                                    draft?.source == "CONFLICT" -> "Conflict: confirm a version"
+                                    draft?.deleting == true -> "Pending deletion"
+                                    draft != null || policy.source == "IMPORT" -> "Pending sync"
+                                    policy.source == "REMOTE" -> "Synced"
+                                    policy.source == "BOTH" -> "Legacy: review after sync"
+                                    else -> "On this TV"
                                 },
                                 "Version" to policy.revision.toString(),
                                 "Type" to if (policy.policyType == PolicyType.DAILY_TIME_LIMIT.name) "Daily Time Limit" else "Always Restricted",
@@ -150,10 +155,20 @@ internal fun PoliciesScreen(
                                 null to "Recorded coverage may be incomplete.",
                             ), Modifier.weight(1f).then(left),
                         )
-                        if (rules.any { it.source == "LOCAL" }) {
-                            ApplicationAction("Edit local", { editingPackage = policy.packageName })
-                        } else {
-                            Text("Managed by Backend", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        when {
+                            draft?.source == "CONFLICT" -> Column {
+                                Text("TV: " + if (draft.deleting) "Delete" else draft.summary())
+                                Text("Server: " + (server?.summary() ?: "Absent"))
+                                ApplicationAction("Confirm TV version", {
+                                    runChange { repository.resolve(draft, server, true) }
+                                })
+                                ApplicationAction("Use server version", {
+                                    runChange { repository.resolve(draft, server, false) }
+                                })
+                            }
+                            draft == null && policy.source in listOf("LOCAL", "REMOTE") ->
+                                ApplicationAction("Edit", { editingPackage = policy.packageName })
+                            else -> Text("Waiting for sync")
                         }
                     }
                 }
@@ -279,4 +294,10 @@ private fun Evaluation.label(): String = when (this) {
     Evaluation.LIMIT_REACHED -> "Limit Reached"
     Evaluation.RESTRICTED -> "Restricted"
     Evaluation.UNKNOWN -> "Unknown"
+}
+
+private fun AppPolicy.summary(): String = when {
+    !isEnabled -> "Disabled"
+    dailyLimitMillis != null -> "${dailyLimitMillis / 60_000} min/day"
+    else -> "Always restricted"
 }

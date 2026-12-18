@@ -17,6 +17,91 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackendStateTest {
+    @Test fun pairedV4ImportsOnlyLocalIntentAndQuarantinesUnknownOrigins() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "v4-${UUID.randomUUID()}.db"
+        val path = File(context.noBackupFilesDir, name)
+        try {
+            // Build the unchanged tables, then install the exact V4 policy layout in this private fixture.
+            val seed = UsageStatisticsDatabase.open(context, name)
+            try {
+                seed.backend().writeState(BackendSyncStateEntity(generation = 3, deviceId = 5, policyRevision = 12))
+            } finally { seed.close() }
+            SQLiteDatabase.openDatabase(path.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { old ->
+                old.execSQL("DROP TABLE app_policy")
+                old.execSQL("""CREATE TABLE app_policy (packageName TEXT NOT NULL, policyType TEXT NOT NULL,
+                    dailyLimitMillis INTEGER, isEnabled INTEGER NOT NULL, revision INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, source TEXT NOT NULL,
+                    pairingGeneration INTEGER NOT NULL, backendPolicyId INTEGER, PRIMARY KEY(packageName, source))""")
+                old.execSQL("""INSERT INTO app_policy VALUES
+                    ('example.local','ALWAYS_RESTRICTED',NULL,1,55,1,1,'LOCAL',0,NULL),
+                    ('example.dual','DAILY_TIME_LIMIT',3600000,1,8,1,1,'LOCAL',0,NULL),
+                    ('example.dual','DAILY_TIME_LIMIT',1800000,1,2,1,1,'REMOTE',3,7),
+                    ('example.remote','ALWAYS_RESTRICTED',NULL,1,1,1,1,'REMOTE',3,8),
+                    ('example.legacy','ALWAYS_RESTRICTED',NULL,1,10,1,1,'BOTH',3,9)""")
+                old.version = 4
+            }
+            val db = UsageStatisticsDatabase.open(context, name)
+            try {
+                val dao = db.policies()
+                assertEquals(1800000L, dao.find("example.dual")?.dailyLimitMillis)
+                dao.importRules()
+                assertEquals(2, dao.pending(3).size)
+                assertEquals(0L, dao.find("example.local")?.expectedVersion)
+                assertEquals(2L, dao.find("example.dual")?.expectedVersion)
+                assertEquals("CONFLICT", dao.find("example.legacy")?.source)
+                dao.applyRemoteSnapshot(3, emptyList(), 99)
+                assertTrue(dao.find("example.remote") == null)
+                assertEquals(1800000L, dao.find("example.dual")?.dailyLimitMillis)
+            } finally { db.close() }
+        } finally { context.deleteDatabase(path.absolutePath) }
+    }
+
+    @Test fun unifiedOutboxSurvivesRestartAndConflicts() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "outbox-${UUID.randomUUID()}.db"
+        val pkg = "com.example.game"
+        var db = UsageStatisticsDatabase.open(context, name)
+        try {
+            db.policies().save(pkg, PolicyType.DAILY_TIME_LIMIT, 600000, true, null, 1) { true }
+            db.backend().writeState(BackendSyncStateEntity(generation = 1, deviceId = 42, policyRevision = 5))
+            val server = AppPolicy(pkg, "DAILY_TIME_LIMIT", 1200000, true, 4, 1, 1, backendPolicyId = 8)
+            db.policies().applyRemoteSnapshot(1, listOf(server), 1)
+            db.policies().importRules()
+            val draft = db.policies().pending(1).single()
+            assertEquals(4L, draft.expectedVersion)
+            assertEquals(600000L, draft.dailyLimitMillis)
+            db.close()
+            db = UsageStatisticsDatabase.open(context, name)
+            val dao = db.policies()
+            dao.importRules()
+            assertEquals(draft, dao.pending(1).single())
+            assertTrue(dao.pending(2).isEmpty())
+            dao.conflict(requireNotNull(draft.mutationId))
+            dao.applyRemoteSnapshot(1, emptyList(), 2)
+            val conflict = requireNotNull(dao.find(pkg))
+            assertEquals("CONFLICT", conflict.source)
+            assertTrue(runCatching { dao.resolve(conflict, null, true) { false } }.isFailure)
+            dao.resolve(conflict, null, true) { true }
+            val retry = dao.pending(1).single()
+            assertEquals(0L, retry.expectedVersion)
+            assertTrue(retry.mutationId != draft.mutationId)
+            dao.conflict(requireNotNull(retry.mutationId))
+            dao.resolve(requireNotNull(dao.find(pkg)), null, false) { true }
+            assertTrue(dao.all().isEmpty())
+            dao.applyRemoteSnapshot(1, listOf(server), 3)
+            dao.deleteCurrent(pkg, 4) { true }
+            dao.applyRemoteSnapshot(1, listOf(server), 4)
+            assertTrue(dao.pending(1).single().deleting)
+            assertTrue(dao.find(pkg)?.isEnabled == false)
+            dao.clearRemote()
+            assertTrue(dao.all().isEmpty())
+        } finally {
+            db.close()
+            context.deleteDatabase(File(context.noBackupFilesDir, name).absolutePath)
+        }
+    }
+
     @Test fun independentRulesAndRemoteEvidence() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, UsageStatisticsDatabase::class.java).build()

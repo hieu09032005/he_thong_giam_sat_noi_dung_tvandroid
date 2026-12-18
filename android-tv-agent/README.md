@@ -20,25 +20,27 @@ and on revocation. Explicit local removal clears the credentials and remote poli
 the token or recover a lost pairing response, use the Parent API to list devices and unpair the
 old device before generating a new code. Local removal alone cannot revoke a server token.
 
-## Room v4 policy isolation
+## INT01 · Room v5
 
-Each package can have independent LOCAL and REMOTE rows. The editor changes only LOCAL.
-Enforcement selects an enabled rule, preferring Always Restricted, then the smaller daily
-limit, with remote winning ties. Only a winning remote rule can enqueue evidence for its
-own generation and version. Daily enforcement counts the whole local day. If post-pairing
-usage alone cannot substantiate the limit, the violation stays local. A disabled remote
-rule cannot enable or replace a local rule. Unlink removes remote rows.
+Unpaired TVs edit LOCAL rules. Paired TVs cache the server snapshot (REMOTE) and stage
+one immutable mutation per package (PENDING). The TV applies the draft offline, including
+a confirmed delete. Wait for acknowledgment or resolve a conflict before editing that
+package again. Reopening the app retries with the same UUID and pairing generation.
+Unlink discards the association's drafts and cache. A pending rule has no confirmed
+Backend version and cannot produce Backend violation evidence.
 
-V3 BOTH rows contain only a combined result. Migration retains that result for offline
-protection until the next authoritative snapshot or unlink and requests a new snapshot.
-No original local value can be inferred. Parents with legacy combined rules should review
-and recreate local limits. Existing usage and violation history remain intact.
+Migration imports the stricter V4 rule before first sync. Remote-only cache is never
+uploaded. V3 BOTH rules of unknown origin require parent review. On conflict the TV
+retains the proposed action and enforces the more restrictive enabled rule. In the
+PIN-protected Policies screen choose Confirm TV version to submit a fresh mutation
+against the displayed server state, or Use server version to discard the draft.
 
 ## Synchronization lifecycle
 
-Pairing triggers verification and an initial sync. While the existing user-controlled monitoring
-session is active and the Activity has not been destroyed, the coordinator checks every 45 seconds,
-serializes requests, batches at most
+Pairing triggers verification and an initial sync. While the Activity is alive the
+coordinator checks policies every 45 seconds, including when monitoring is stopped.
+Automatic usage upload still requires monitoring. Creating a policy needs current
+inventory. The coordinator serializes requests, batches at most
 500 usage rows, and retries temporary failures with bounded exponential backoff and jitter. HTTP
 401 stops authenticated retries until the parent performs recovery. 429 honors numeric `Retry-After` when
 available. The UI exposes pairing, verification, sync, policy revision and pending violation

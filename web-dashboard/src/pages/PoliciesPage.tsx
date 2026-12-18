@@ -392,7 +392,7 @@ export function PoliciesPage() {
     setBannerError(null);
 
     try {
-      await policyService.deletePolicy(selectedDeviceId, deletingPolicy.id);
+      await policyService.deletePolicy(selectedDeviceId, deletingPolicy.id, deletingPolicy.version);
       const appLabel = getAppDisplayName(deletingPolicy.packageName);
       setDeletingPolicy(null);
       setBannerSuccess(
@@ -884,9 +884,9 @@ export function PoliciesPage() {
                 đổi trong lần đồng bộ tiếp theo — mốc <code className="font-mono text-[11px]">lastSeenAt</code> không
                 xác nhận Agent đã áp dụng phiên bản chính sách mới nhất.
               </li>
-              <li>Chính sách cục bộ trên TV vẫn có thể tồn tại.</li>
+              <li>TV và Web dùng chung một chính sách cho mỗi ứng dụng sau khi ghép nối.</li>
               <li>
-                Agent áp dụng chính sách hiệu lực theo quy tắc kết hợp Local và Backend hiện có.
+                Sau khi TV đồng bộ thành công, tải lại danh sách để xem thay đổi từ TV. Nếu có xung đột, hãy xác nhận phiên bản trên TV.
               </li>
               <li>Việc thực thi phụ thuộc vào trạng thái Agent và các quyền Android cần thiết.</li>
               <li>
@@ -928,7 +928,7 @@ export function PoliciesPage() {
         title="Xóa chính sách trên máy chủ"
         description={
           deletingPolicy
-            ? `Bạn có chắc chắn muốn xóa chính sách cho ứng dụng "${getAppDisplayName(deletingPolicy.packageName)}" (${deletingPolicy.packageName}) trên thiết bị "${selectedDevice?.deviceName ?? `#${selectedDeviceId}`}"? Thao tác này chỉ xóa chính sách trên máy chủ Backend (không trực tiếp xóa chính sách cục bộ trên Android TV). Android TV sẽ nhận thay đổi trong lần đồng bộ tiếp theo.`
+            ? `Bạn có chắc chắn muốn xóa chính sách cho ứng dụng "${getAppDisplayName(deletingPolicy.packageName)}" (${deletingPolicy.packageName}) trên thiết bị "${selectedDevice?.deviceName ?? `#${selectedDeviceId}`}"? TV sẽ nhận yêu cầu xóa trong lần đồng bộ thành công tiếp theo. Khi ngoại tuyến, TV vẫn có thể áp dụng chính sách đã lưu.`
             : ''
         }
         confirmLabel="Xóa chính sách"

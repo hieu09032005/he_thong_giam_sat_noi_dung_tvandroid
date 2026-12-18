@@ -142,7 +142,7 @@ internal class BackendSyncCoordinator(
         periodic = scope.launch(Dispatchers.IO) {
             while (true) {
                 delay(SYNC_INTERVAL_MILLIS)
-                if (active() && state.value.deviceId != null && wallClock() >= nextAttemptAt) syncNow()
+                if (state.value.deviceId != null && wallClock() >= nextAttemptAt) synchronize(active())
             }
         }
     }
@@ -171,6 +171,7 @@ internal class BackendSyncCoordinator(
                 db.backend().beginPairing(BackendSyncStateEntity(generation = generation, backendUrl = candidate.backendUrl,
                     deviceId = profile.deviceId, agentId = profile.agentId, lastVerifiedAt = wallClock(), status = "PAIRED"), rows)
                 db.policies().clearRemote()
+                db.policies().importRules()
             }
             generationChanged(generation)
             consecutiveFailures = 0
@@ -201,9 +202,11 @@ internal class BackendSyncCoordinator(
         }
     }
 
-    suspend fun syncNow(): Result<Unit> {
+    suspend fun syncNow(): Result<Unit> = synchronize(true)
+
+    private suspend fun synchronize(includeMonitoring: Boolean): Result<Unit> {
         if (!syncing.compareAndSet(false, true)) return Result.success(Unit)
-        return try { serialized { syncLocked() } } finally { syncing.set(false) }
+        return try { serialized { syncLocked(includeMonitoring) } } finally { syncing.set(false) }
     }
 
     suspend fun clearAssociation(): Result<Unit> = serialized {
@@ -220,7 +223,7 @@ internal class BackendSyncCoordinator(
         Result.success(Unit)
     }
 
-    private suspend fun syncLocked(): Result<Unit> {
+    private suspend fun syncLocked(includeMonitoring: Boolean): Result<Unit> {
         val credential = credential()
         if (!networkAvailable()) {
             mutableState.value = mutableState.value.copy(status = PairingStatus.OFFLINE)
@@ -228,17 +231,20 @@ internal class BackendSyncCoordinator(
         }
         mutableState.value = mutableState.value.copy(status = PairingStatus.SYNCING, error = null)
         return try {
+            database().policies().importRules()
             val localState = database().backend().state()
             val request = JSONObject().put("knownPolicyRevision", localState?.policyRevision ?: 0L)
             val captured = Instant.ofEpochMilli(wallClock()).toString()
-            request.put("deviceInfo", client.deviceInfo(deviceInfo(), captured))
-            val apps = (applications() as? ApplicationsUiState.Ready)?.snapshot?.apps
+            if (includeMonitoring) request.put("deviceInfo", client.deviceInfo(deviceInfo(), captured))
+            val drafts = database().policies().pending(credential.generation)
+            val apps = if (includeMonitoring || drafts.any { it.expectedVersion == 0L })
+                (applications() as? ApplicationsUiState.Ready)?.snapshot?.apps else null
             if (apps != null) {
                 if (apps.size > 500) throw IOException("Complete inventory exceeds Backend limit (500 applications)")
                 request.put("applicationInventory", client.inventory(apps, captured))
             }
             val db = database()
-            val rows = db.withTransaction {
+            val rows = if (!includeMonitoring) emptyList() else db.withTransaction {
                 val baseline = db.backend().baselines(credential.generation).associateBy { it.packageName to it.usageDate }
                 db.usage().readAll().mapNotNull { row ->
                     val base = baseline[row.packageName to row.usageDate]
@@ -248,7 +254,7 @@ internal class BackendSyncCoordinator(
                     row.copy(totalForegroundMillis = duration, launchCount = launches)
                 }
             }
-            val pending = database().policies().pendingViolations(credential.generation, 100)
+            val pending = if (!includeMonitoring) emptyList() else db.policies().pendingViolations(credential.generation, 100)
             mutableState.value = state.value.copy(pendingViolations = pending.size)
             if (pending.isNotEmpty()) request.put("policyViolations", org.json.JSONArray().also { array -> pending.forEach { violation ->
                 array.put(JSONObject().apply {
@@ -273,6 +279,40 @@ internal class BackendSyncCoordinator(
                 check(response.policyRevision >= (result?.policyRevision ?: 0L))
                 result = response
             }
+            val accepted = mutableListOf<String>()
+            val conflicts = mutableListOf<String>()
+            val protectedApps = policies.protectedApps()
+            for (draft in drafts) {
+                if (draft.expectedVersion == 0L && apps == null) continue
+                val id = checkNotNull(draft.mutationId)
+                if (draft.packageName in protectedApps) {
+                    conflicts.add(id)
+                    continue
+                }
+                val mutation = JSONObject().put("mutationId", id).put("packageName", draft.packageName)
+                    .put("operation", when {
+                        draft.deleting -> "DELETE"
+                        draft.expectedVersion == 0L -> "CREATE"
+                        else -> "UPDATE"
+                    }).put("baseRevision", draft.baseRevision).put("expectedVersion", draft.expectedVersion)
+                if (!draft.deleting) {
+                    mutation.put("policyType", draft.policyType).put("enabled", draft.isEnabled)
+                    draft.dailyLimitMillis?.let { mutation.put("dailyLimitMinutes", it / 60_000L) }
+                }
+                // Omit knownPolicyRevision to receive a full authoritative snapshot even on replay.
+                try {
+                    val response = client.sync(credential, JSONObject().put("policyMutation", mutation))
+                    check(response.policyRevision >= checkNotNull(result).policyRevision && response.policies != null)
+                    result = response
+                    accepted.add(id)
+                } catch (failure: BackendHttpFailure) {
+                    if (failure.code !in listOf(400, 404, 409, 422)) throw failure
+                    conflicts.add(id)
+                    val latest = client.sync(credential, JSONObject().put("knownPolicyRevision", 0L))
+                    check(latest.policyRevision >= checkNotNull(result).policyRevision)
+                    result = latest
+                }
+            }
             val syncResult = result ?: throw IOException("No synchronization result")
             if (syncResult.policyRevision < (localState?.policyRevision ?: 0L)) {
                 throw IOException("Stale policy revision from Backend")
@@ -290,6 +330,8 @@ internal class BackendSyncCoordinator(
                     }
                     database().policies().applyRemoteSnapshot(credential.generation, remote, wallClock())
                 }
+                accepted.forEach { check(db.policies().finish(it) == 1) }
+                conflicts.forEach { db.policies().conflict(it) }
                 pending.forEach { database().policies().acknowledgeViolation(it.id, credential.generation) }
                 database().backend().writeState((localState ?: BackendSyncStateEntity(generation = credential.generation)).copy(
                     generation = credential.generation, backendUrl = credential.backendUrl, deviceId = credential.deviceId,

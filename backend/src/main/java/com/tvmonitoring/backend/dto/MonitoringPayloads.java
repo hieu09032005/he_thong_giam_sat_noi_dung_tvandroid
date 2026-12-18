@@ -18,7 +18,15 @@ public final class MonitoringPayloads {
 
     private static final String PACKAGE = "[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+";
 
+    public record PolicyMutation(@NotNull java.util.UUID mutationId,
+            @NotNull @Pattern(regexp = "CREATE|UPDATE|DELETE") String operation,
+            @NotBlank @Size(max = 255) @Pattern(regexp = PACKAGE) String packageName,
+            @NotNull @PositiveOrZero Long expectedVersion,
+            @NotNull @PositiveOrZero Long baseRevision,
+            @Size(max = 32) String policyType, @Min(1) @Max(1440) Integer dailyLimitMinutes, Boolean enabled) {}
+
     public record SyncRequest(
+            @Valid PolicyMutation policyMutation,
             @Valid DeviceInfoSnapshot deviceInfo,
             @Valid ApplicationInventory applicationInventory,
             @Size(max = 500) List<@Valid DailyUsageSnapshot> dailyUsage,
@@ -26,7 +34,7 @@ public final class MonitoringPayloads {
             @Size(max = 100) List<@Valid PolicyViolationSnapshot> policyViolations) {
         @AssertTrue(message = "At least one synchronization section is required")
         public boolean hasSection() {
-            return deviceInfo != null || applicationInventory != null || dailyUsage != null
+            return policyMutation != null || deviceInfo != null || applicationInventory != null || dailyUsage != null
                     || knownPolicyRevision != null || policyViolations != null;
         }
     }
@@ -85,7 +93,7 @@ public final class MonitoringPayloads {
             @NotNull Instant sourceUpdatedAt) {}
 
     public record SyncResponse(String status, long deviceId, Instant serverTime, long policyRevision,
-            boolean policiesChanged, List<com.tvmonitoring.backend.dto.PolicyPayloads.PolicyResponse> policies) {}
+            java.util.UUID acknowledgedMutationId, boolean policiesChanged, List<com.tvmonitoring.backend.dto.PolicyPayloads.PolicyResponse> policies) {}
 
     public record DeviceInfoResponse(long deviceId, String deviceName, String agentId,
             String manufacturer, String brand, String model, String deviceCodeName,
