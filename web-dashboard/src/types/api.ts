@@ -125,3 +125,64 @@ export interface UsageSummaryResponse {
 }
 
 export type BackendHealthStatus = 'UP' | 'DOWN' | 'UNREACHABLE';
+
+export type PolicyType = 'DAILY_TIME_LIMIT' | 'ALWAYS_RESTRICTED';
+
+export type ViolationType = 'LIMIT_REACHED' | 'RESTRICTED';
+
+export interface CreatePolicyRequest {
+  packageName: string;
+  policyType: PolicyType;
+  dailyLimitMinutes: number | null;
+  enabled: boolean;
+}
+
+export interface UpdatePolicyRequest {
+  policyType: PolicyType;
+  dailyLimitMinutes: number | null;
+  enabled: boolean;
+  expectedVersion: number;
+}
+
+export interface PolicyResponse {
+  id: number;
+  deviceId: number;
+  packageName: string;
+  policyType: PolicyType;
+  dailyLimitMinutes: number | null;
+  enabled: boolean;
+  version: number;
+  policyRevision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PolicyPage {
+  items: PolicyResponse[];
+  page: number;
+  size: number;
+  hasNext: boolean;
+  policyRevision: number;
+}
+
+export interface ViolationResponse {
+  id: number;
+  eventId: string;
+  packageName: string;
+  appName: string;
+  violationType: ViolationType;
+  policyId: number | null;
+  policyVersion: number;
+  usageDate: string;
+  observedUsageMillis: number;
+  dailyLimitMinutes: number | null;
+  occurredAt: string;
+  receivedAt: string;
+}
+
+export interface ViolationPage {
+  items: ViolationResponse[];
+  page: number;
+  size: number;
+  hasNext: boolean;
+}

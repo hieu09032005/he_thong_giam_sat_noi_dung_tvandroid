@@ -5,6 +5,7 @@ import {
   Info,
   RefreshCw,
   Search,
+  ShieldCheck,
   Tv,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +16,7 @@ import { getErrorMessage, isRequestCanceled } from '../services/apiClient';
 import { monitoringService } from '../services/monitoringService';
 import type { ApplicationResponse } from '../types/api';
 import { formatDateTime } from '../utils/formatters';
+import { isProtectedPackage } from '../utils/policies';
 
 type AppTypeFilter = 'ALL' | 'USER' | 'SYSTEM';
 
@@ -223,15 +225,26 @@ export function ApplicationsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          Làm mới
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedDeviceId !== null ? (
+            <Link
+              to={`/policies?deviceId=${selectedDeviceId}`}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Chính sách thiết bị
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            Làm mới
+          </button>
+        </div>
       </div>
 
       {/* Filters bar */}
@@ -403,6 +416,9 @@ export function ApplicationsPage() {
                     <th scope="col" className="px-5 py-3.5">
                       Cài đặt / Cập nhật
                     </th>
+                    <th scope="col" className="px-5 py-3.5 text-right">
+                      Chính sách
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -486,6 +502,31 @@ export function ApplicationsPage() {
                           <div className="mt-0.5 text-slate-500 dark:text-slate-400">
                             Cập nhật: {formatDateTime(app.lastUpdateAt)}
                           </div>
+                        </td>
+                        <td className="px-5 py-4 text-right">
+                          {isProtectedPackage(app.packageName) ? (
+                            <span
+                              title="Ứng dụng thuộc danh sách hệ thống được bảo vệ phía Backend"
+                              className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                            >
+                              Được bảo vệ
+                            </span>
+                          ) : !app.isPresent ? (
+                            <span
+                              title="Chỉ tạo chính sách cho ứng dụng hiện diện trong inventory mới nhất"
+                              className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                            >
+                              Không đủ điều kiện
+                            </span>
+                          ) : selectedDeviceId !== null ? (
+                            <Link
+                              to={`/policies?deviceId=${selectedDeviceId}&createPackage=${encodeURIComponent(app.packageName)}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50 dark:border-indigo-900/60 dark:bg-slate-800 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              Quản lý
+                            </Link>
+                          ) : null}
                         </td>
                       </tr>
                     );
