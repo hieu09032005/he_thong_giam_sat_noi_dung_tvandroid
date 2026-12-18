@@ -85,8 +85,8 @@ export const policyService = {
     return response.data;
   },
 
-  async deletePolicy(deviceId: number, policyId: number): Promise<void> {
-    await apiClient.delete(`/devices/${deviceId}/policies/${policyId}`);
+  async deletePolicy(deviceId: number, policyId: number, expectedVersion: number): Promise<void> {
+    await apiClient.delete(`/devices/${deviceId}/policies/${policyId}`, { params: { expectedVersion } });
   },
 
   async listViolations(

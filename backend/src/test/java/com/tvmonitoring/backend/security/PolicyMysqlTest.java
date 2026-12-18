@@ -47,6 +47,40 @@ class PolicyMysqlTest {
     }
 
     @Test
+    void deviceWritesAreScopedReplaySafeAndVersioned() throws Exception {
+        String parent = token();
+        var device = pair(parent);
+        String agent = device.get("deviceToken").asString();
+        String pkg = "com.example.kids";
+        sync(agent, Map.of("applicationInventory", inventory(pkg)));
+        String path = "/api/v1/devices/" + device.get("deviceId").asLong() + "/policies";
+        String endpoint = "/api/v1/devices/me/sync";
+        var create = Map.of("policyMutation", Map.of("operation","CREATE","mutationId",UUID.randomUUID(),
+                "packageName",pkg,"expectedVersion",0,"baseRevision",0,"policyType","ALWAYS_RESTRICTED","enabled",true));
+        sync(agent, create);
+        sync(agent, create);
+        var rule = call("GET", path, parent, null, 200).get("items").get(0);
+        assertEquals(1, rule.get("version").asLong());
+        var edit = Map.of("policyMutation", Map.of("operation","UPDATE","mutationId",UUID.randomUUID(),
+                "packageName",pkg,"expectedVersion",1,"baseRevision",1,"policyType","DAILY_TIME_LIMIT",
+                "dailyLimitMinutes",30,"enabled",false));
+        sync(agent, edit);
+        call("DELETE", path + "/" + rule.get("id").asLong() + "?expectedVersion=1", parent, null, 409);
+        var other = pair(token()).get("deviceToken").asString();
+        call("POST", endpoint, other, edit, 409);
+        var remove = Map.of("policyMutation", Map.of("operation","DELETE","mutationId",UUID.randomUUID(),
+                "packageName",pkg,"expectedVersion",2,"baseRevision",2));
+        sync(agent, remove);
+        sync(agent, create);
+        assertEquals(0, call("GET", path, parent, null, 200).get("items").size());
+        call("POST", path, parent, Map.of("packageName",pkg,"policyType","ALWAYS_RESTRICTED","enabled",true),201);
+        sync(agent, remove);
+        assertEquals(4, call("GET", path, parent, null, 200).get("items").get(0).get("version").asLong());
+        call("POST", endpoint, agent, Map.of("policyMutation", Map.of("operation","DELETE",
+                "mutationId",UUID.randomUUID(),"packageName",pkg,"expectedVersion",2,"baseRevision",2)),409);
+    }
+
+    @Test
     void crudRequiresObservedApplicationAndUsesOptimisticVersion() throws Exception {
         String parent = token();
         JsonNode paired = pair(parent);
@@ -160,7 +194,7 @@ class PolicyMysqlTest {
                 Map.of("pairingCode", code, "agentId", UUID.randomUUID().toString(), "deviceName", "TV"), 201);
     }
 
-    private void sync(String token, Map<String, Object> body) throws Exception {
+    private void sync(String token, Map<String, ?> body) throws Exception {
         call("POST", "/api/v1/devices/me/sync", token, body, 200);
     }
 

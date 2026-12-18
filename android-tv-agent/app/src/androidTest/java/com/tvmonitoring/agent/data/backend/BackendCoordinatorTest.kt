@@ -172,6 +172,42 @@ class BackendCoordinatorTest {
                 assertFalse(syncs.last().has("dailyUsage"))
                 assertFalse(syncs.last().has("policyViolations"))
                 assertEquals(5, syncs.size)
+
+                // An offline TV edit must survive a dropped ACK and be retried with the same ID.
+                val pkg = "org.example.video"
+                online = false
+                repo.save(pkg, com.tvmonitoring.agent.data.parent.PolicyType.ALWAYS_RESTRICTED, null, true, null)
+                assertTrue(restored.syncNow().isFailure)
+                val draft = db.policies().pending(2).single()
+                online = true
+                val unchanged = """{"status":"SYNCED","deviceId":8,"policyRevision":0,"policiesChanged":false}"""
+                val snapshot = """{"status":"SYNCED","deviceId":8,"policyRevision":1,"policiesChanged":true,"policies":[{"id":13,"packageName":"$pkg","policyType":"ALWAYS_RESTRICTED","enabled":true,"version":1}]}"""
+                respond(unchanged)
+                respond(snapshot)
+                assertTrue(restored.syncNow().isFailure)
+                assertEquals(draft, db.policies().pending(2).single())
+                respond(snapshot)
+                respond(JSONObject(snapshot).put("acknowledgedMutationId", draft.mutationId).toString())
+                restored.syncNow().getOrThrow()
+                repeat(2) {
+                    server.takeRequest()
+                    val mutation = JSONObject(server.takeRequest().body.readUtf8()).getJSONObject("policyMutation")
+                    assertEquals("CREATE", mutation.getString("operation"))
+                    assertEquals(draft.mutationId, mutation.getString("mutationId"))
+                }
+                assertTrue(db.policies().pending(2).isEmpty())
+                val confirmed = checkNotNull(db.policies().find(pkg))
+                assertEquals(13L, confirmed.backendPolicyId)
+                repo.delete(confirmed)
+                val deleted = """{"status":"SYNCED","deviceId":8,"policyRevision":2,"policiesChanged":true,"policies":[]}"""
+                respond(deleted)
+                server.enqueue(MockResponse().setResponseCode(409))
+                respond(deleted)
+                restored.syncNow().getOrThrow()
+                val conflict = db.policies().sources(pkg).single()
+                assertEquals("CONFLICT", conflict.source)
+                repo.resolve(conflict, null, false)
+                assertTrue(db.policies().all().isEmpty())
             }
         } finally {
             scope.coroutineContext.job.cancelAndJoin()

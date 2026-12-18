@@ -114,7 +114,7 @@ internal abstract class UsageStatisticsDao {
 }
 
 @Database(entities = [DailyAppUsage::class, UsageCheckpoint::class, AppPolicy::class, PolicyViolation::class,
-    BackendSyncStateEntity::class, PairingUsageBaselineEntity::class], version = 4)
+    BackendSyncStateEntity::class, PairingUsageBaselineEntity::class], version = 5)
 internal abstract class UsageStatisticsDatabase : RoomDatabase() {
     abstract fun usage(): UsageStatisticsDao
     abstract fun policies(): PolicyDao
@@ -158,10 +158,21 @@ internal abstract class UsageStatisticsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_policy ADD COLUMN mutationId TEXT")
+                db.execSQL("ALTER TABLE app_policy ADD COLUMN expectedVersion INTEGER")
+                db.execSQL("ALTER TABLE app_policy ADD COLUMN baseRevision INTEGER")
+                db.execSQL("ALTER TABLE app_policy ADD COLUMN deleting INTEGER NOT NULL DEFAULT 0")
+                // Preserve the old effective protection until transactional import before first sync.
+                db.execSQL("UPDATE app_policy SET source='IMPORT' WHERE source='LOCAL' AND EXISTS (SELECT 1 FROM backend_sync_state WHERE deviceId IS NOT NULL)")
+            }
+        }
+
         fun open(context: Context, name: String = "usage_statistics.db"): UsageStatisticsDatabase =
             Room.databaseBuilder(
                 context, UsageStatisticsDatabase::class.java,
                 File(context.noBackupFilesDir, name).absolutePath,
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
     }
 }

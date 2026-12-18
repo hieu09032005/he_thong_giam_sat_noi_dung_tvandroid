@@ -83,10 +83,12 @@ public class MonitoringService {
             applyUsage(device, request.dailyUsage(), now);
         }
         device.seen(now);
+        if (request.policyMutation() != null) policies.mutate(device, request.policyMutation());
         PolicySyncResponse policySync = policies.synchronize(device, request.knownPolicyRevision(),
                 request.policyViolations(), now);
         return new SyncResponse("SYNCED", device.id(), now.toInstant(ZoneOffset.UTC),
-                policySync.policyRevision(), policySync.policiesChanged(), policySync.policies());
+                policySync.policyRevision(), request.policyMutation() == null ? null : request.policyMutation().mutationId(),
+                policySync.policiesChanged(), policySync.policies());
     }
 
     @Transactional(readOnly = true)

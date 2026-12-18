@@ -316,3 +316,19 @@ and MySQL session to +00:00. The Agent's usageDate remains a calendar date.
 Before deploying over an existing database, compare raw DATETIME values against
 independent event timestamps and historical writer time zones. Mixed historical
 offsets cannot safely be repaired by a blanket shift. No historical rows are converted.
+
+## INT01 · Đồng bộ policy từ TV
+
+Flyway V4 lưu biên nhận theo cặp device ID và mutation UUID. Trên thiết bị đã ghép nối,
+Agent gửi từng thao tác bằng Device Token tới `POST /api/v1/devices/me/sync`.
+
+```json
+{"policyMutation":{"mutationId":"31794f0e-24a0-4828-a730-d5a9c0d145ef","operation":"CREATE","packageName":"com.example.video","baseRevision":0,"expectedVersion":0,"policyType":"DAILY_TIME_LIMIT","dailyLimitMinutes":30,"enabled":true}}
+```
+
+CREATE yêu cầu version 0. Nếu có tombstone, baseRevision phải khớp revision hiện tại
+của thiết bị. UPDATE gửi đủ cấu hình và version hiện tại, kể cả khi chỉ đổi enabled.
+DELETE bỏ policyType, dailyLimitMinutes và enabled. Retry giữ nguyên UUID và payload.
+Response có acknowledgedMutationId và snapshot hiện hành khi bỏ knownPolicyRevision.
+HTTP 409 yêu cầu tải snapshot và xác nhận lại. Parent DELETE hỗ trợ query parameter
+expectedVersion để phát hiện dữ liệu đã thay đổi kể từ khi mở trang Web.

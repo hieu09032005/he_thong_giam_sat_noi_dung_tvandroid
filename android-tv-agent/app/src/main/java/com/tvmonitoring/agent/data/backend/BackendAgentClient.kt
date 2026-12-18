@@ -63,6 +63,10 @@ internal class BackendAgentClient(timeoutMillis: Long = 10_000) {
         if (value.getString("status") != "SYNCED" || value.getLong("deviceId") != credential.deviceId) {
             throw IOException("Invalid synchronization response")
         }
+        request.optJSONObject("policyMutation")?.let {
+            if (value.optString("acknowledgedMutationId") != it.getString("mutationId"))
+                throw IOException("Missing policy mutation acknowledgement")
+        }
         val changed = value.getBoolean("policiesChanged")
         val revision = value.optLong("policyRevision", -1L)
         if (revision < 0L) throw IOException("Invalid policy revision")

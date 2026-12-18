@@ -115,6 +115,16 @@ internal class PolicyRepository(
         }
     }
 
+    suspend fun resolve(draft: AppPolicy, server: AppPolicy?, retry: Boolean) {
+        val ticket = session.ticket()
+        withContext(Dispatchers.IO) {
+            if (retry) require(draft.packageName !in protectedPackages(context)) { "Protected app" }
+            database().policies().resolve(draft, server, retry) {
+                session.current(ticket) && session.authorized()
+            }
+        }
+    }
+
     suspend fun delete(policy: AppPolicy) {
         val ticket = session.ticket()
         withContext(Dispatchers.IO) {

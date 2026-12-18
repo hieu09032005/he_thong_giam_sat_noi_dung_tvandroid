@@ -46,9 +46,11 @@ public class PolicyService {
     private final PolicyViolationRepository violations;
     private final DeviceApplicationRepository applications;
     private final Clock clock;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public PolicyService(DeviceRepository devices, AppPolicyRepository policies,
-            PolicyViolationRepository violations, DeviceApplicationRepository applications, Clock clock) {
+            PolicyViolationRepository violations, DeviceApplicationRepository applications, Clock clock, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.devices = devices;
         this.policies = policies;
         this.violations = violations;
@@ -123,14 +125,52 @@ public class PolicyService {
     }
 
     @Transactional
-    public void delete(long parentId, long deviceId, long policyId) {
+    public void delete(long parentId, long deviceId, long policyId, Long expectedVersion) {
         Device device = devices.lockOwned(deviceId, parentId).orElseThrow(PolicyService::notFound);
         AppPolicy policy = policies.lockByIdAndDevice(policyId, deviceId).filter(p -> !p.deleted())
                 .orElseThrow(PolicyService::notFound);
+        if (expectedVersion != null && policy.version() != expectedVersion) throw conflict("Policy version conflict.");
         LocalDateTime now = now();
         policy.softDelete(next(policy.version()), now);
         device.incrementPolicyRevision();
         device.seen(now);
+    }
+
+    // MonitoringService has locked the authenticated device and its active token.
+    void mutate(Device device, com.tvmonitoring.backend.dto.MonitoringPayloads.PolicyMutation m) {
+        long id = device.id();
+        String key = m.mutationId().toString();
+        validatePackage(m.packageName());
+        rejectProtected(m.packageName());
+        boolean deleting = "DELETE".equals(m.operation());
+        if (!deleting && (m.enabled() == null || !POLICY_TYPES.contains(
+                m.policyType() == null ? "" : m.policyType()))) throw invalid("Invalid mutation.");
+        if (deleting && (m.policyType() != null || m.enabled() != null || m.dailyLimitMinutes() != null))
+            throw invalid("Unexpected delete fields.");
+        String payload = String.join("|", m.operation(), m.packageName(), m.expectedVersion().toString(),
+                m.baseRevision().toString(), String.valueOf(m.policyType()), String.valueOf(m.dailyLimitMinutes()),
+                String.valueOf(m.enabled()));
+        var prior = jdbc.queryForList("SELECT payload FROM policy_mutations WHERE device_id=? AND mutation_id=?",
+                String.class, id, key);
+        if (!prior.isEmpty()) {
+            if (!prior.getFirst().equals(payload)) throw conflict("Mutation ID reused.");
+            return;
+        }
+        var rule = policies.lockByDeviceAndPackage(id, m.packageName()).orElse(null);
+        if ("CREATE".equals(m.operation())) {
+            // Recreating a tombstone requires explicit knowledge of current server state.
+            if (m.expectedVersion() != 0 || (rule != null && (!rule.deleted()
+                    || m.baseRevision() != device.policyRevision()))) throw conflict("Policy changed.");
+            create(device.ownerId(), id, new CreatePolicyRequest(m.packageName(), m.policyType(),
+                    m.dailyLimitMinutes(), m.enabled()));
+        } else {
+            if (rule == null || rule.deleted() || rule.version() != m.expectedVersion()
+                    || !rule.packageName().equals(m.packageName())) throw conflict("Policy changed.");
+            if (deleting) delete(device.ownerId(), id, rule.id(), m.expectedVersion());
+            else update(device.ownerId(), id, rule.id(), new UpdatePolicyRequest(m.policyType(),
+                    m.dailyLimitMinutes(), m.enabled(), m.expectedVersion()));
+        }
+        jdbc.update("INSERT INTO policy_mutations(device_id, mutation_id, payload) VALUES (?,?,?)", id, key, payload);
     }
 
     /** Called from MonitoringService while the active device row is already locked. */
