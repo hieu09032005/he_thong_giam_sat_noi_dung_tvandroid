@@ -1,14 +1,16 @@
-import { AppWindow, BarChart3, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { DashboardLayout } from './components/DashboardLayout';
 import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { ApplicationsPage } from './pages/ApplicationsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DevicesPage } from './pages/DevicesPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { UsageStatisticsPage } from './pages/UsageStatisticsPage';
 
 export function App() {
   return (
@@ -25,28 +27,8 @@ export function App() {
               <Route element={<DashboardLayout />}>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/devices" element={<DevicesPage />} />
-                <Route
-                  path="/applications"
-                  element={
-                    <PlaceholderPage
-                      title="Ứng dụng"
-                      moduleName="Applications"
-                      description="Chức năng xem danh sách ứng dụng đã cài đặt trên Android TV đang được phát triển và sẽ được bổ sung ở phiên bản tiếp theo."
-                      icon={AppWindow}
-                    />
-                  }
-                />
-                <Route
-                  path="/usage"
-                  element={
-                    <PlaceholderPage
-                      title="Thống kê sử dụng"
-                      moduleName="Usage Statistics"
-                      description="Chức năng thống kê thời gian sử dụng và số lượt mở ứng dụng theo ngày đang được phát triển và sẽ được bổ sung ở phiên bản tiếp theo."
-                      icon={BarChart3}
-                    />
-                  }
-                />
+                <Route path="/applications" element={<ApplicationsPage />} />
+                <Route path="/usage" element={<UsageStatisticsPage />} />
                 <Route
                   path="/policies"
                   element={

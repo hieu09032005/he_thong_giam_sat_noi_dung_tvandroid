@@ -47,4 +47,81 @@ export interface PairingCodeResponse {
   expiresAt: string;
 }
 
+export interface DeviceInfoResponse {
+  deviceId: number;
+  deviceName: string;
+  agentId: string;
+  manufacturer: string | null;
+  brand: string | null;
+  model: string | null;
+  deviceCodeName: string | null;
+  androidVersion: string | null;
+  sdkInt: number | null;
+  supportedAbis: string[];
+  availableProcessors: number | null;
+  totalRamBytes: number | null;
+  availableRamBytes: number | null;
+  totalStorageBytes: number | null;
+  availableStorageBytes: number | null;
+  screenWidth: number | null;
+  screenHeight: number | null;
+  isTelevisionMode: boolean | null;
+  lastSeenAt: string | null;
+  deviceInfoUpdatedAt: string | null;
+}
+
+export interface ApplicationResponse {
+  packageName: string;
+  appName: string | null;
+  versionName: string | null;
+  versionCode: number | null;
+  isSystemApp: boolean | null;
+  isUpdatedSystemApp: boolean | null;
+  isEnabled: boolean | null;
+  firstInstallAt: string | null;
+  lastUpdateAt: string | null;
+  isPresent: boolean;
+  updatedAt: string;
+}
+
+export interface ApplicationPage {
+  items: ApplicationResponse[];
+  page: number;
+  size: number;
+  hasNext: boolean;
+}
+
+export interface UsageResponse {
+  packageName: string;
+  appName: string;
+  usageDate: string;
+  totalForegroundMillis: number;
+  launchCount: number;
+  lastUsedAt: string | null;
+  sourceUpdatedAt: string;
+}
+
+export interface UsagePage {
+  items: UsageResponse[];
+  page: number;
+  size: number;
+  hasNext: boolean;
+}
+
+export interface UsageSummaryItem {
+  packageName: string;
+  appName: string;
+  totalForegroundMillis: number;
+  launchCount: number;
+}
+
+export interface UsageSummaryResponse {
+  from: string;
+  to: string;
+  totalObservedForegroundMillis: number;
+  totalObservedLaunchCount: number;
+  mostUsedPackageName: string | null;
+  applications: UsageSummaryItem[];
+}
+
 export type BackendHealthStatus = 'UP' | 'DOWN' | 'UNREACHABLE';

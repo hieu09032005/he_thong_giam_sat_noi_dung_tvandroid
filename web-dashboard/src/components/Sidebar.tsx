@@ -19,8 +19,8 @@ interface NavItem {
 const SIDEBAR_NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/devices', label: 'Thiết bị', icon: Tv },
-  { to: '/applications', label: 'Ứng dụng', icon: AppWindow, badge: 'Sắp có' },
-  { to: '/usage', label: 'Thống kê sử dụng', icon: BarChart3, badge: 'Sắp có' },
+  { to: '/applications', label: 'Ứng dụng', icon: AppWindow },
+  { to: '/usage', label: 'Thống kê sử dụng', icon: BarChart3 },
   { to: '/policies', label: 'Chính sách', icon: ShieldCheck, badge: 'Sắp có' },
   { to: '/violations', label: 'Vi phạm', icon: ShieldAlert, badge: 'Sắp có' },
 ];
@@ -89,7 +89,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
       </nav>
 
       <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        <p className="font-medium text-slate-600 dark:text-slate-300">Phiên bản WEB01 MVP</p>
+        <p className="font-medium text-slate-600 dark:text-slate-300">Phiên bản WEB02 MVP</p>
         <p className="mt-0.5">Phiên đăng nhập lưu trong bộ nhớ</p>
       </div>
     </div>

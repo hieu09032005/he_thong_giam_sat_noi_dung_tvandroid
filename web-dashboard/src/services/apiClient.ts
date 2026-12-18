@@ -80,6 +80,8 @@ function translateApiError(
       return 'Dịch vụ Backend hoặc cơ sở dữ liệu tạm thời không khả dụng.';
     case 'request_too_large':
       return 'Dữ liệu gửi lên vượt quá dung lượng cho phép.';
+    case 'result_too_large':
+      return 'Khoảng thời gian truy vấn có quá nhiều bản ghi thống kê. Vui lòng thu hẹp khoảng ngày.';
     default:
       break;
   }
@@ -134,6 +136,10 @@ apiClient.interceptors.response.use(
     );
   },
 );
+
+export function isRequestCanceled(error: unknown): boolean {
+  return axios.isCancel(error) || (error instanceof Error && error.name === 'CanceledError');
+}
 
 export function getErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
