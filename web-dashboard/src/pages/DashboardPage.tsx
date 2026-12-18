@@ -1,6 +1,8 @@
 import {
   Activity,
+  AppWindow,
   ArrowRight,
+  BarChart3,
   Info,
   RefreshCw,
   Server,
@@ -160,7 +162,7 @@ export function DashboardPage() {
             {loading ? '—' : totalDevices}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Tổng số thiết bị đang hoạt động
+            Tổng số thiết bị đã liên kết
           </p>
         </div>
 
@@ -219,6 +221,49 @@ export function DashboardPage() {
             {health.detail}
           </p>
         </div>
+      </div>
+
+      {/* Quick links to monitoring pages */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Link
+          to="/applications"
+          className="group flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-800 dark:hover:bg-indigo-950/20"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+              <AppWindow className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                Danh sách ứng dụng (Applications)
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Xem ứng dụng đã đồng bộ, phân loại System/User và trạng thái
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
+        </Link>
+
+        <Link
+          to="/usage"
+          className="group flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-800 dark:hover:bg-indigo-950/20"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+              <BarChart3 className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                Thống kê sử dụng (Usage Statistics)
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Theo dõi thời gian sử dụng, lượt mở và biểu đồ theo ngày
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-600 dark:group-hover:text-emerald-400" />
+        </Link>
       </div>
 
       {/* 120s threshold clarification */}
