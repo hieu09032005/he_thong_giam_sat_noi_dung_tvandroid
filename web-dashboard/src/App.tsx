@@ -1,4 +1,3 @@
-import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { DashboardLayout } from './components/DashboardLayout';
 import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
@@ -8,9 +7,10 @@ import { ApplicationsPage } from './pages/ApplicationsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DevicesPage } from './pages/DevicesPage';
 import { LoginPage } from './pages/LoginPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
+import { PoliciesPage } from './pages/PoliciesPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { UsageStatisticsPage } from './pages/UsageStatisticsPage';
+import { ViolationsPage } from './pages/ViolationsPage';
 
 export function App() {
   return (
@@ -29,28 +29,8 @@ export function App() {
                 <Route path="/devices" element={<DevicesPage />} />
                 <Route path="/applications" element={<ApplicationsPage />} />
                 <Route path="/usage" element={<UsageStatisticsPage />} />
-                <Route
-                  path="/policies"
-                  element={
-                    <PlaceholderPage
-                      title="Chính sách"
-                      moduleName="Policies"
-                      description="Chức năng thiết lập giới hạn thời gian và hạn chế ứng dụng từ xa đang được phát triển và sẽ được bổ sung ở phiên bản tiếp theo."
-                      icon={ShieldCheck}
-                    />
-                  }
-                />
-                <Route
-                  path="/violations"
-                  element={
-                    <PlaceholderPage
-                      title="Vi phạm"
-                      moduleName="Violations"
-                      description="Chức năng theo dõi nhật ký vi phạm chính sách sử dụng trên Android TV đang được phát triển và sẽ được bổ sung ở phiên bản tiếp theo."
-                      icon={ShieldAlert}
-                    />
-                  }
-                />
+                <Route path="/policies" element={<PoliciesPage />} />
+                <Route path="/violations" element={<ViolationsPage />} />
               </Route>
             </Route>
 

@@ -363,6 +363,20 @@ export function DeviceDetailsModal({ deviceId, onClose }: DeviceDetailsModalProp
             >
               Thống kê sử dụng
             </Link>
+            <Link
+              to={`/policies?deviceId=${deviceId}`}
+              onClick={onClose}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              Chính sách
+            </Link>
+            <Link
+              to={`/violations?deviceId=${deviceId}`}
+              onClick={onClose}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              Vi phạm
+            </Link>
           </div>
           <button
             type="button"

@@ -5,16 +5,26 @@ export class ApiClientError extends Error {
   status: number | null;
   code: string;
   isNetworkError: boolean;
+  isVersionConflict: boolean;
+  isDuplicatePolicy: boolean;
 
   constructor(
     message: string,
-    options: { status?: number | null; code?: string; isNetworkError?: boolean } = {},
+    options: {
+      status?: number | null;
+      code?: string;
+      isNetworkError?: boolean;
+      isVersionConflict?: boolean;
+      isDuplicatePolicy?: boolean;
+    } = {},
   ) {
     super(message);
     this.name = 'ApiClientError';
     this.status = options.status ?? null;
     this.code = options.code ?? 'unknown_error';
     this.isNetworkError = options.isNetworkError ?? false;
+    this.isVersionConflict = options.isVersionConflict ?? false;
+    this.isDuplicatePolicy = options.isDuplicatePolicy ?? false;
   }
 }
 
@@ -58,6 +68,7 @@ function translateApiError(
   }
 
   const code = body?.code;
+  const rawMessage = body?.message ?? '';
 
   switch (code) {
     case 'invalid_credentials':
@@ -65,12 +76,55 @@ function translateApiError(
     case 'email_in_use':
       return 'Email này đã được đăng ký. Vui lòng sử dụng email khác hoặc đăng nhập.';
     case 'invalid_request':
+      if (rawMessage.includes('Protected package')) {
+        return 'Ứng dụng này thuộc nhóm hệ thống được bảo vệ và không thể áp dụng chính sách hạn chế.';
+      }
+      if (rawMessage.includes('present in the latest inventory')) {
+        return 'Ứng dụng không còn hiện diện trong danh sách inventory gần nhất của thiết bị.';
+      }
+      if (rawMessage.includes('Daily limit must be between 1 and 1440')) {
+        return 'Giới hạn thời gian hằng ngày phải là số nguyên từ 1 đến 1440 phút.';
+      }
+      if (rawMessage.includes('Always restricted has no daily limit')) {
+        return 'Chính sách "Luôn hạn chế" không sử dụng giới hạn số phút.';
+      }
+      if (rawMessage.includes('Policy type is invalid')) {
+        return 'Loại chính sách không hợp lệ.';
+      }
+      if (rawMessage.includes('Package name is invalid')) {
+        return 'Tên package ứng dụng không hợp lệ.';
+      }
+      if (rawMessage.includes('Violation date range is invalid')) {
+        return 'Khoảng ngày tra cứu vi phạm không hợp lệ (tối đa 31 ngày).';
+      }
+      if (rawMessage.includes('Violation type is invalid')) {
+        return 'Loại vi phạm không hợp lệ.';
+      }
+      if (rawMessage.includes('Pagination is invalid')) {
+        return 'Tham số phân trang không hợp lệ.';
+      }
       return 'Thông tin gửi lên không hợp lệ. Vui lòng kiểm tra lại các trường đã nhập.';
+    case 'conflict':
+      if (rawMessage.includes('Policy version conflict')) {
+        return 'Chính sách đã được thay đổi ở nơi khác. Hệ thống sẽ tải lại phiên bản mới nhất để bạn thực hiện lại.';
+      }
+      if (rawMessage.includes('active policy already exists')) {
+        return 'Ứng dụng này đã có một chính sách đang tồn tại trên thiết bị.';
+      }
+      if (rawMessage.includes('version overflow')) {
+        return 'Phiên bản chính sách đã vượt quá giới hạn cho phép.';
+      }
+      return 'Xung đột dữ liệu với trạng thái hiện tại trên máy chủ. Vui lòng tải lại và thử lại.';
+    case 'policy_limit':
+      return 'Thiết bị đã đạt giới hạn tối đa 500 chính sách đang hoạt động.';
     case 'unauthorized':
       return 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.';
     case 'forbidden':
       return 'Bạn không có quyền thực hiện thao tác này.';
     case 'device_not_found':
+      if (rawMessage.toLowerCase().includes('policy')) {
+        return 'Không tìm thấy thiết bị hoặc chính sách (có thể đã bị xóa hoặc hủy liên kết).';
+      }
       return 'Không tìm thấy thiết bị hoặc thiết bị đã được hủy liên kết.';
     case 'rate_limited':
       return 'Bạn thao tác quá nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại.';
@@ -126,12 +180,22 @@ apiClient.interceptors.response.use(
       unauthorizedHandler?.();
     }
 
+    const rawMessage = body?.message ?? '';
+    const isVersionConflict =
+      status === 409 && body?.code === 'conflict' && rawMessage.includes('Policy version conflict');
+    const isDuplicatePolicy =
+      status === 409 &&
+      body?.code === 'conflict' &&
+      rawMessage.includes('active policy already exists');
+
     const message = translateApiError(status, body, isNetworkError);
     return Promise.reject(
       new ApiClientError(message, {
         status,
         code: body?.code ?? (isNetworkError ? 'network_error' : 'http_error'),
         isNetworkError,
+        isVersionConflict,
+        isDuplicatePolicy,
       }),
     );
   },
