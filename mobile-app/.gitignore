@@ -1,0 +1,15 @@
+node_modules/
+.expo/
+dist/
+coverage/
+.env*
+!.env.example
+*.log
+*.tsbuildinfo
+android/
+ios/
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+expo-env.d.ts
