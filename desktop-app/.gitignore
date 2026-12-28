@@ -1,0 +1,10 @@
+node_modules/
+dist/
+main/
+release/
+*.log
+*.tsbuildinfo
+.env*
+!.env.example
+backend.json
+.temp/
